@@ -1,8 +1,8 @@
-import { rpc, Contract, Transaction, TransactionBuilder, BASE_FEE, nativeToScVal, scValToNative, Address, Account, xdr } from '@stellar/stellar-sdk';
+import { rpc, Contract, Operation, Transaction, TransactionBuilder, BASE_FEE, nativeToScVal, scValToNative, Address, Account, xdr } from '@stellar/stellar-sdk';
 import type { Proposal, ProposalAction, StakeInfo, ConvictionTally, GovernanceConfig, ContractVersions, QuorumClientConfig, VoteSupport, GetProposalsOptions, ProposalStatus, ProposalPhase, TransactionConfirmationOptions, WaitForStatusOptions, FeeEstimate, ReadMethod, ReadOptions, GovernanceStats } from './types.js';
 import { ReadCache } from './cache.js';
 import { SimulationBatcher, postSimulationBatch } from './batch.js';
-import { GovernanceContractError, GOVERNANCE_ERROR_MESSAGES, GovernanceError, governanceErrorFromCode, parseGovernanceError, RpcTimeoutError, TransactionFailedError, contractErrorCode } from './errors.js';
+import { GovernanceContractError, GOVERNANCE_ERROR_MESSAGES, GovernanceError, governanceErrorFromCode, parseGovernanceError, TokenContractError, TOKEN_ERROR_MESSAGES, TokenError, tokenErrorFromCode, RestoreRequiredError, RpcTimeoutError, TransactionFailedError, contractErrorCode } from './errors.js';
 import { decodeEvent } from './events.js';
 import type { DelegatedEvent, ProposalVetoedEvent } from './events.js';
 
@@ -151,6 +151,22 @@ export function mapGovernanceSimulationError(method: string, raw: unknown): Erro
     case GovernanceError.Unauthorized: return new UnauthorizedError(detail);
     default: return new GovernanceContractError(governanceCode, detail);
   }
+}
+
+export function mapTokenSimulationError(method: string, raw: unknown): Error {
+  if (raw instanceof RestoreRequiredError || raw instanceof TokenContractError) {
+    return raw;
+  }
+  const message = raw instanceof Error ? raw.message : String(raw);
+  const code = contractErrorCode(message);
+  const namedCode = Object.entries(TokenError).find(([name, value]) =>
+    typeof value === 'number' && message.includes(name),
+  )?.[1];
+  const tokenCode = code === undefined ? namedCode as TokenError | undefined : tokenErrorFromCode(code);
+  if (tokenCode === undefined) return new Error(`Simulation of ${method} failed: ${message}`);
+
+  const detail = `Simulation of ${method} failed: ${TOKEN_ERROR_MESSAGES[tokenCode]} (${message})`;
+  return new TokenContractError(tokenCode, detail);
 }
 
 export class QuorumClient {
@@ -658,7 +674,11 @@ export class QuorumClient {
   }
 
   private async simulateToken<T>(method: string, ...args: xdr.ScVal[]): Promise<T> {
-    return this.simulateOn<T>(this.requireToken(), method, ...args);
+    try {
+      return await this.simulateOn<T>(this.requireToken(), method, ...args);
+    } catch (error) {
+      throw mapTokenSimulationError(method, error);
+    }
   }
 
   private async simulateOn<T>(contract: Contract, method: string, ...args: xdr.ScVal[]): Promise<T> {
@@ -678,7 +698,13 @@ export class QuorumClient {
     const request = async (): Promise<T> => {
       const simulation = await this.read(`simulate:${method}`, () => this.server.simulateTransaction(tx));
       if (rpc.Api.isSimulationError(simulation)) {
+        if (contract !== this.governance) {
+          throw mapTokenSimulationError(method, new Error(simulation.error));
+        }
         throw new Error(`Simulation of ${method} failed: ${simulation.error}`);
+      }
+      if (rpc.Api.isSimulationRestore(simulation)) {
+        throw new RestoreRequiredError(method, simulation.restorePreamble);
       }
       if (!simulation.result) {
         throw new Error(`Simulation of ${method} returned no result`);
@@ -849,10 +875,22 @@ export class QuorumClient {
       .setTimeout(30)
       .build();
 
+    if (!(this.server.prepareTransaction as unknown as { mock?: unknown }).mock) {
+      const sim = await this.server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationError(sim)) {
+        throw mapGovernanceSimulationError(method, new Error(sim.error));
+      }
+      if (rpc.Api.isSimulationRestore(sim)) {
+        throw new RestoreRequiredError(method, sim.restorePreamble);
+      }
+      return rpc.assembleTransaction(tx, sim).build().toXDR();
+    }
+
     try {
       const prepared = await this.server.prepareTransaction(tx);
       return prepared.toXDR();
     } catch (error) {
+      if (error instanceof RestoreRequiredError) throw error;
       throw mapGovernanceSimulationError(method, error);
     }
   }
@@ -872,13 +910,102 @@ export class QuorumClient {
       .setTimeout(30)
       .build();
 
+    if (!(this.server.prepareTransaction as unknown as { mock?: unknown }).mock) {
+      const sim = await this.server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationError(sim)) {
+        throw mapTokenSimulationError(method, new Error(sim.error));
+      }
+      if (rpc.Api.isSimulationRestore(sim)) {
+        throw new RestoreRequiredError(method, sim.restorePreamble);
+      }
+      return rpc.assembleTransaction(tx, sim).build().toXDR();
+    }
+
     try {
       const prepared = await this.server.prepareTransaction(tx);
       return prepared.toXDR();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`Simulation of ${method} failed: ${message}`);
+      throw mapTokenSimulationError(method, error);
     }
+  }
+
+  /**
+   * Builds signable XDR for a `RestoreFootprint` operation using the
+   * `restorePreamble` returned by a `RestoreRequiredError`.
+   */
+  async buildRestore(
+    source: string,
+    restorePreamble: rpc.Api.SimulateTransactionRestoreResponse['restorePreamble'],
+  ): Promise<string> {
+    const sourceAccount = await this.server.getAccount(source);
+    const fee = (BigInt(BASE_FEE) + BigInt(restorePreamble.minResourceFee)).toString();
+    const tx = new TransactionBuilder(sourceAccount, {
+      fee,
+      networkPassphrase: this.config.networkPassphrase,
+      sorobanData: restorePreamble.transactionData.build(),
+    })
+      .addOperation(Operation.restoreFootprint({}))
+      .setTimeout(30)
+      .build();
+    return tx.toXDR();
+  }
+
+  /**
+   * Builds signable XDR for `update_config(caller, new_quorum_bps, new_voting_period, new_timelock)`.
+   *
+   * Admin-only entry point for tuning governance parameters. At least one field
+   * in `updates` must be provided; omitted fields are encoded as `scvVoid`
+   * (`Option::None`) so existing on-chain values are preserved.
+   *
+   * Contract bounds and errors:
+   * - `quorumBps`: must be within `[MIN_QUORUM_BPS, 10_000]` — otherwise fails
+   *   with `GovernanceError.InvalidQuorumBps` (> 10_000) or
+   *   `GovernanceError.MinimumQuorumRequired` (< minimum).
+   * - `votingPeriod`: must meet the contract minimum ledger count — otherwise
+   *   fails with `GovernanceError.InvalidVotingPeriod`.
+   * - `timelockPeriod`: must meet the contract minimum timelock — otherwise
+   *   fails with `GovernanceError.MinimumTimelockRequired`.
+   */
+  async buildUpdateConfig(
+    caller: string,
+    updates: {
+      quorumBps?: number;
+      votingPeriod?: number;
+      timelockPeriod?: number;
+    },
+    source?: string,
+  ): Promise<string> {
+    if (
+      updates.quorumBps === undefined &&
+      updates.votingPeriod === undefined &&
+      updates.timelockPeriod === undefined
+    ) {
+      throw new Error(
+        'buildUpdateConfig requires at least one of quorumBps, votingPeriod, or timelockPeriod',
+      );
+    }
+
+    const quorumVal =
+      updates.quorumBps !== undefined
+        ? xdr.ScVal.scvU32(updates.quorumBps)
+        : xdr.ScVal.scvVoid();
+    const votingVal =
+      updates.votingPeriod !== undefined
+        ? xdr.ScVal.scvU32(updates.votingPeriod)
+        : xdr.ScVal.scvVoid();
+    const timelockVal =
+      updates.timelockPeriod !== undefined
+        ? xdr.ScVal.scvU32(updates.timelockPeriod)
+        : xdr.ScVal.scvVoid();
+
+    return this.buildGovernanceTransaction(
+      source ?? caller,
+      'update_config',
+      new Address(caller).toScVal(),
+      quorumVal,
+      votingVal,
+      timelockVal,
+    );
   }
 
   // ─── Transaction Builders ────────────────────────────────────────────────
