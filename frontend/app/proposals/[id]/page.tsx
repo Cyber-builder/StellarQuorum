@@ -84,7 +84,7 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
         </section>
       )}
 
-      <ProposalLifecycleActions proposalId={proposal.id} />
+      <ProposalLifecycleActions proposalId={proposal.id} proposer={proposal.proposer} />
 
       {/* Description */}
       <div className="p-5 rounded-xl bg-[#0d1520] border border-[#1a2535] mb-6">
