@@ -1121,6 +1121,63 @@ export class QuorumClient {
 
   // ─── Token builders (issue #117) ─────────────────────────────────────────
 
+  /** Builds `pause(caller)`; caller must be the governance admin. */
+  async buildPause(caller: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? caller, 'pause', new Address(caller).toScVal());
+  }
+
+  /** Builds `unpause()`; the stored admin must authorize. */
+  async buildUnpause(admin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'unpause');
+  }
+
+  /** Builds `set_guardian(new_guardian)`; the stored admin must authorize. */
+  async buildSetGuardian(admin: string, newGuardian: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'set_guardian', new Address(newGuardian).toScVal());
+  }
+
+  /** Builds `allow_target(target)`; the stored admin must authorize. */
+  async buildAllowTarget(admin: string, target: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'allow_target', new Address(target).toScVal());
+  }
+
+  /** Builds `disallow_target(target)`; the stored admin must authorize. */
+  async buildDisallowTarget(admin: string, target: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'disallow_target', new Address(target).toScVal());
+  }
+
+  /** Builds `set_proposal_deposit(amount)`; the stored admin must authorize. */
+  async buildSetProposalDeposit(admin: string, amount: bigint, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'set_proposal_deposit', nativeToScVal(amount, { type: 'i128' }));
+  }
+
+  /** Builds `set_proposer_cooldown(ledgers)`; the stored admin must authorize. */
+  async buildSetProposerCooldown(admin: string, ledgers: number, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'set_proposer_cooldown', nativeToScVal(ledgers, { type: 'u32' }));
+  }
+
+  /** Builds `transfer_admin(new_admin)`; the stored admin must authorize. */
+  async buildTransferAdmin(admin: string, newAdmin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'transfer_admin', new Address(newAdmin).toScVal());
+  }
+
+  /** Builds `accept_admin()`; the pending admin must authorize. */
+  async buildAcceptAdmin(admin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'accept_admin');
+  }
+
+  /** Builds `cancel_admin_transfer()`; the stored admin must authorize. */
+  async buildCancelAdminTransfer(admin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'cancel_admin_transfer');
+  }
+
+  /** Builds `upgrade(caller, new_wasm_hash)`; caller must be the admin. */
+  async buildUpgrade(caller: string, wasmHash: string, source?: string): Promise<string> {
+    const hash = Buffer.from(wasmHash.replace(/^0x/, ''), 'hex');
+    if (hash.length !== 32) throw new Error('wasmHash must be a 32-byte hex string');
+    return this.buildGovernanceTransaction(source ?? caller, 'upgrade', new Address(caller).toScVal(), nativeToScVal(hash, { type: 'bytes' }));
+  }
+
   /**
    * Builds signable XDR for `transfer(from, to, amount)`.
    * `from` must sign; `source` pays the fee and defaults to `from`.
