@@ -210,4 +210,93 @@ describe('SDK #605, #606, #607', () => {
       expect(parsed.operations[0].type).toBe('restoreFootprint');
     });
   });
+
+  describe('#608 ReadOptions caching for read methods', () => {
+    function makeCachedClient(): QuorumClient {
+      return new QuorumClient({
+        rpcUrl: 'https://soroban-testnet.stellar.org',
+        networkPassphrase: NETWORK_PASSPHRASE,
+        governanceContractId: GOVERNANCE_ID,
+        tokenContractId: TOKEN_ID,
+        cache: { enabled: true, ttlMs: 10_000 },
+      });
+    }
+
+    function simOk(retval: xdr.ScVal): rpc.Api.SimulateTransactionSuccessResponse {
+      return {
+        id: '1',
+        latestLedger: 100,
+        events: [],
+        minResourceFee: '100',
+        transactionData: new SorobanDataBuilder(),
+        result: { auth: [], retval },
+      } as unknown as rpc.Api.SimulateTransactionSuccessResponse;
+    }
+
+    const cases: Array<{
+      name: string;
+      retval: () => xdr.ScVal;
+      invoke: (client: QuorumClient, bypass?: boolean) => Promise<unknown>;
+    }> = [
+      {
+        name: 'getDelegate',
+        retval: () => xdr.ScVal.scvString(CALLER),
+        invoke: (c, bypass) => c.getDelegate(CALLER, bypass ? { bypassCache: true } : undefined),
+      },
+      {
+        name: 'getPastVotes',
+        retval: () => xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: 0n, lo: 42n })),
+        invoke: (c, bypass) => c.getPastVotes(CALLER, 100, bypass ? { bypassCache: true } : undefined),
+      },
+      {
+        name: 'previewStakeBoost',
+        retval: () => xdr.ScVal.scvI128(new xdr.Int128Parts({ hi: 0n, lo: 150n })),
+        invoke: (c, bypass) => c.previewStakeBoost(100n, 1000, bypass ? { bypassCache: true } : undefined),
+      },
+      {
+        name: 'getProposalPhase',
+        retval: () => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Active')]),
+        invoke: (c, bypass) => c.getProposalPhase(1n, bypass ? { bypassCache: true } : undefined),
+      },
+      {
+        name: 'getQuorumProgress',
+        retval: () => xdr.ScVal.scvU32(5000),
+        invoke: (c, bypass) => c.getQuorumProgress(1n, bypass ? { bypassCache: true } : undefined),
+      },
+      {
+        name: 'hasReachedQuorum',
+        retval: () => xdr.ScVal.scvBool(true),
+        invoke: (c, bypass) => c.hasReachedQuorum(1n, bypass ? { bypassCache: true } : undefined),
+      },
+      {
+        name: 'getGovernanceStats',
+        retval: () =>
+          xdr.ScVal.scvMap([
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('total_proposals'), val: xdr.ScVal.scvU32(3) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('active_proposals'), val: xdr.ScVal.scvU32(1) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('queued_proposals'), val: xdr.ScVal.scvU32(0) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('executed_proposals'), val: xdr.ScVal.scvU32(2) }),
+            new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('failed_proposals'), val: xdr.ScVal.scvU32(0) }),
+          ]),
+        invoke: (c, bypass) => c.getGovernanceStats(bypass ? { bypassCache: true } : undefined),
+      },
+    ];
+
+    for (const { name, retval, invoke } of cases) {
+      test(`${name} caches within TTL and bypassCache forces a fresh RPC call`, async () => {
+        const client = makeCachedClient();
+        const sim = jest
+          .spyOn(rpc.Server.prototype, 'simulateTransaction')
+          .mockResolvedValue(simOk(retval()));
+
+        const first = await invoke(client, false);
+        const second = await invoke(client, false);
+        expect(second).toEqual(first);
+        expect(sim).toHaveBeenCalledTimes(1);
+
+        await invoke(client, true);
+        expect(sim).toHaveBeenCalledTimes(2);
+      });
+    }
+  });
 });

@@ -314,8 +314,10 @@ export class QuorumClient {
   }
 
   /** Current representative, including delegations made directly on the token. */
-  async getDelegate(holder: string): Promise<string> {
-    return this.simulate<string>('get_delegate', new Address(holder).toScVal());
+  async getDelegate(holder: string, options?: ReadOptions): Promise<string> {
+    return this.cache.read('getDelegate', [holder], options, () =>
+      this.simulate<string>('get_delegate', new Address(holder).toScVal()),
+    );
   }
 
   /** Effective delegated voting power at a historical ledger. */
@@ -323,9 +325,11 @@ export class QuorumClient {
     if (!Number.isInteger(ledger) || ledger < 0 || ledger > 0xffff_ffff) {
       throw new RangeError('ledger must be a non-negative u32');
     }
-    return BigInt(await this.simulate<bigint | number>(
-      'get_past_votes', new Address(holder).toScVal(), nativeToScVal(ledger, { type: 'u32' }),
-    ));
+    return this.cache.read('getPastVotes', [holder, ledger], options, async () =>
+      BigInt(await this.simulate<bigint | number>(
+        'get_past_votes', new Address(holder).toScVal(), nativeToScVal(ledger, { type: 'u32' }),
+      )),
+    );
   }
 
   async getBalance(voter: string, options?: ReadOptions): Promise<bigint> {
@@ -1377,12 +1381,14 @@ export class QuorumClient {
    * delay before a new stake contributes to a snapshot.
    */
   async previewStakeBoost(amount: bigint, durationLedgers: number, options?: ReadOptions): Promise<bigint> {
-    const raw = await this.simulateToken<bigint | number>(
-      'preview_stake_boost',
-      nativeToScVal(amount, { type: 'i128' }),
-      nativeToScVal(durationLedgers, { type: 'u32' }),
-    );
-    return BigInt(raw);
+    return this.cache.read('previewStakeBoost', [amount, durationLedgers], options, async () => {
+      const raw = await this.simulateToken<bigint | number>(
+        'preview_stake_boost',
+        nativeToScVal(amount, { type: 'i128' }),
+        nativeToScVal(durationLedgers, { type: 'u32' }),
+      );
+      return BigInt(raw);
+    });
   }
 
   // ── Governance computed views (issue #455) ───────────────────────────────
@@ -1394,17 +1400,19 @@ export class QuorumClient {
    * `ReadyToExecute`.
    */
   async getProposalPhase(proposalId: bigint, options?: ReadOptions): Promise<ProposalPhase> {
-    const raw = await this.simulate<unknown>('get_proposal_phase', nativeToScVal(proposalId, { type: 'u64' }));
-    // Soroban encodes contract enums as a one-item vector of symbols.
-    const phase = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw;
-    const phases: readonly string[] = [
-      'Pending', 'Active', 'Ended', 'Queued', 'ReadyToExecute', 'Passed',
-      'Executed', 'Failed', 'Cancelled', 'Expired', 'Vetoed',
-    ];
-    if (typeof phase !== 'string' || !phases.includes(phase)) {
-      throw new Error(`Unknown proposal phase returned by contract: ${String(phase)}`);
-    }
-    return phase as ProposalPhase;
+    return this.cache.read('getProposalPhase', [proposalId], options, async () => {
+      const raw = await this.simulate<unknown>('get_proposal_phase', nativeToScVal(proposalId, { type: 'u64' }));
+      // Soroban encodes contract enums as a one-item vector of symbols.
+      const phase = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw;
+      const phases: readonly string[] = [
+        'Pending', 'Active', 'Ended', 'Queued', 'ReadyToExecute', 'Passed',
+        'Executed', 'Failed', 'Cancelled', 'Expired', 'Vetoed',
+      ];
+      if (typeof phase !== 'string' || !phases.includes(phase)) {
+        throw new Error(`Unknown proposal phase returned by contract: ${String(phase)}`);
+      }
+      return phase as ProposalPhase;
+    });
   }
 
   /**
@@ -1412,14 +1420,18 @@ export class QuorumClient {
    * Returns a value in `[0, 10_000]` where 10_000 means quorum is exactly met.
    */
   async getQuorumProgress(proposalId: bigint, options?: ReadOptions): Promise<number> {
-    const raw = await this.simulate<number | bigint>('get_quorum_progress', nativeToScVal(proposalId, { type: 'u64' }));
-    return Number(raw);
+    return this.cache.read('getQuorumProgress', [proposalId], options, async () => {
+      const raw = await this.simulate<number | bigint>('get_quorum_progress', nativeToScVal(proposalId, { type: 'u64' }));
+      return Number(raw);
+    });
   }
 
   /** Whether the current for-votes satisfy the quorum requirement. */
   async hasReachedQuorum(proposalId: bigint, options?: ReadOptions): Promise<boolean> {
-    const raw = await this.simulate<boolean>('has_reached_quorum', nativeToScVal(proposalId, { type: 'u64' }));
-    return raw === true;
+    return this.cache.read('hasReachedQuorum', [proposalId], options, async () => {
+      const raw = await this.simulate<boolean>('has_reached_quorum', nativeToScVal(proposalId, { type: 'u64' }));
+      return raw === true;
+    });
   }
 
   /**
@@ -1427,17 +1439,19 @@ export class QuorumClient {
    * and participation rate.
    */
   async getGovernanceStats(options?: ReadOptions): Promise<GovernanceStats> {
-    const raw = await this.simulate<RawGovernanceStats>('get_governance_stats');
-    return {
-      totalProposals: Number(raw.total_proposals),
-      activeProposals: Number(raw.active_proposals),
-      queuedProposals: Number(raw.queued_proposals),
-      executedProposals: Number(raw.executed_proposals),
-      failedProposals: Number(raw.failed_proposals),
-      cancelledProposals: Number(raw.cancelled_proposals ?? 0),
-      expiredProposals: Number(raw.expired_proposals ?? 0),
-      vetoedProposals: Number(raw.vetoed_proposals ?? 0),
-    };
+    return this.cache.read('getGovernanceStats', [], options, async () => {
+      const raw = await this.simulate<RawGovernanceStats>('get_governance_stats');
+      return {
+        totalProposals: Number(raw.total_proposals),
+        activeProposals: Number(raw.active_proposals),
+        queuedProposals: Number(raw.queued_proposals),
+        executedProposals: Number(raw.executed_proposals),
+        failedProposals: Number(raw.failed_proposals),
+        cancelledProposals: Number(raw.cancelled_proposals ?? 0),
+        expiredProposals: Number(raw.expired_proposals ?? 0),
+        vetoedProposals: Number(raw.vetoed_proposals ?? 0),
+      };
+    });
   }
 }
 
