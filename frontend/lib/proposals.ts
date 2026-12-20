@@ -25,6 +25,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 34000,
     quorumRequired: 500000,
     category: "Financial",
+    kind: "Executable",
     actions: [{ description: "Update fee parameter in FeeController contract", contractAddress: "CCFEECONTROLLER...A7BX", functionName: "set_fee_bps", args: [500], allowed: true }],
     cosponsors: ["GCO...SP01", "GCO...SP02"],
     votes: [
@@ -49,6 +50,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 45000,
     quorumRequired: 500000,
     category: "Financial",
+    kind: "Executable",
     actions: [{ description: "Register USDC as collateral asset", contractAddress: "CCOLLATERAL...B3QW", functionName: "add_collateral_asset" }],
     votes: [
       { voter: "GAAA...1BBB", choice: "for", weight: 450000, timestamp: "2026-04-28T08:00:00Z" },
@@ -71,6 +73,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 22000,
     quorumRequired: 200000,
     category: "Security",
+    kind: "Executable",
     actions: [{ description: "Pause XLM/USDT pool", contractAddress: "CCPOOL...XLM_USDT", functionName: "set_paused" }],
     votes: [
       { voter: "GLMN...4OPQ", choice: "against", weight: 280000, timestamp: "2026-05-02T19:00:00Z" },
@@ -92,6 +95,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 56000,
     quorumRequired: 400000,
     category: "Treasury",
+    kind: "Executable",
     actions: [{ description: "Transfer 25,000 XLM tranche 1", contractAddress: "CCTREASURY...M2NK", functionName: "transfer" }],
     votes: [
       { voter: "GPQR...2STU", choice: "for", weight: 300000, timestamp: "2026-05-15T08:00:00Z" },
@@ -113,6 +117,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 12000,
     quorumRequired: 500000,
     category: "Governance",
+    kind: "Executable",
     actions: [
       { description: "Deploy Governance v2 contract", contractAddress: "CCGOV_V2...X7QP", functionName: "deploy" },
       { description: "Transfer governance admin to v2", contractAddress: "CCGOV_V1...A3NM", functionName: "transfer_admin" },
@@ -137,6 +142,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 8000,
     quorumRequired: 300000,
     category: "Technical",
+    kind: "Executable",
     actions: [{ description: "Unregister v1 oracle from PriceFeed contract", contractAddress: "CCPRICEFEED...R4EW", functionName: "remove_oracle" }],
     votes: [
       { voter: "GZAB...0CDE", choice: "for", weight: 500000, timestamp: "2026-04-20T10:00:00Z" },
@@ -157,6 +163,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 0,
     quorumRequired: 500000,
     category: "Governance",
+    kind: "Signaling",
     actions: [{ description: "Update quorum parameter", contractAddress: "CCGOV_V2...X7QP", functionName: "set_quorum_bps" }],
     votes: [],
   },
@@ -174,6 +181,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 90000,
     quorumRequired: 500000,
     category: "Security",
+    kind: "Executable",
     actions: [{ description: "Transfer 120,000 XLM to Trail of Bits escrow", contractAddress: "CCTREASURY...M2NK", functionName: "transfer" }],
     votes: [
       { voter: "GXYZ...9ABC", choice: "against", weight: 320000, timestamp: "2026-03-15T11:00:00Z" },
@@ -195,6 +203,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 20000,
     quorumRequired: 500000,
     category: "Treasury",
+    kind: "Executable",
     actions: [],
     votes: [],
     veto: {
@@ -208,8 +217,11 @@ export async function getProposals(): Promise<Proposal[]> {
   if (USE_FIXTURE) return PROPOSALS;
   const client = await createQuorumClient();
   const [proposals, latestLedger] = await Promise.all([client.getAllProposals(), client.getLatestLedger()]);
+  // Categories live in each proposal's metadata document (#636). Reads are
+  // cached per URI, so only proposals not seen before cost a lookup.
+  const categories = await Promise.all(proposals.map(p => getProposalCategory(p.metadataUri)));
   // Newest first, matching the fixture's "recent" ordering on the home page.
-  return proposals.map(p => toUiProposal(p, latestLedger)).reverse();
+  return proposals.map((p, index) => toUiProposal(p, latestLedger, Date.now(), undefined, categories[index])).reverse();
 }
 
 async function fetchProposalVotes(
@@ -277,7 +289,7 @@ export async function getProposalById(id: string): Promise<Proposal | undefined>
     allowed: await client.isTargetAllowed(action.targetContractId),
   })));
   const uiProposal = {
-    ...toUiProposal(proposal, latestLedger, Date.now(), conviction ?? undefined),
+    ...toUiProposal(proposal, latestLedger, Date.now(), conviction ?? undefined, category),
     actions: actionStates,
     cosponsors,
     votes,
@@ -288,13 +300,19 @@ export async function getProposalById(id: string): Promise<Proposal | undefined>
 }
 
 /**
- * Maps a contract proposal onto the UI shape. The contract stores no category,
- * actions or per-vote history, and counts time in ledgers, so those fields are
- * filled with neutral defaults and ledger-based date estimates.
+ * Maps a contract proposal onto the UI shape. The contract stores no actions
+ * or per-vote history, and counts time in ledgers, so those fields are filled
+ * with neutral defaults and ledger-based date estimates. The category comes
+ * from the proposal's metadata document (#636); callers read it with
+ * getProposalCategory() and it falls back to "General".
  */
-export function toUiProposal(p: ChainProposal, latestLedger: number, now = Date.now(), conviction?: Proposal["conviction"]): Proposal {
+export function toUiProposal(p: ChainProposal, latestLedger: number, now = Date.now(), conviction?: Proposal["conviction"], category: string = DEFAULT_CATEGORY): Proposal {
   const ledgerTime = (ledger: number) =>
     new Date(now + (ledger - latestLedger) * SECONDS_PER_LEDGER * 1000).toISOString();
+  const timelockExpiry = p.status.toLowerCase() === 'queued' && p.queueLedger > 0
+    ? ledgerTime(p.queueLedger + p.timelockPeriod)
+    : undefined;
+
   return {
     id: `QIP-${String(p.id).padStart(3, "0")}`,
     title: p.title,
@@ -318,5 +336,6 @@ export function toUiProposal(p: ChainProposal, latestLedger: number, now = Date.
     votes: [],
     metadataUri: p.metadataUri || undefined,
     conviction,
+    timelockExpiry,
   };
 }

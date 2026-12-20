@@ -231,3 +231,10 @@ Initial scaffold (not tagged; package versions are `0.1.0`).
 
 [Unreleased]: https://github.com/StellarQuorum/StellarQuorum/commits/main
 [0.1.0]: https://github.com/StellarQuorum/StellarQuorum/commit/83a5949
+### Unreleased
+
+- Added the missing administrative transaction builders to the TypeScript SDK.
+- Revoking a token allowance now removes its persistent storage entry instead
+  of extending its rent TTL.
+- Documented the decision to keep the token contract non-upgradeable.
+
