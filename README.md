@@ -11,6 +11,8 @@ As Stellar moves from a foundation-driven upgrade model to community-driven gove
 
 ## Governance Model
 
+> Troubleshooting common contract/wallet errors: [docs/troubleshooting.md](docs/troubleshooting.md).
+
 ### Proposal Lifecycle
 
 The contract stores one of seven statuses (`ProposalStatus` in `contracts/governance/src/lib.rs`):

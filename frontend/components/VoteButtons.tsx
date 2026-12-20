@@ -94,7 +94,7 @@ export default function VoteButtons({ proposalId }: { proposalId: string }) {
     }
   }
 
-  const disabled = !address || !votable || alreadyVoted || busy !== null;
+  const disabled = !address || !votable || busy !== null;
   const explorerNetwork = getEnv().networkPassphrase.startsWith("Public ") ? "public" : "testnet";
   const choices: { support: Support; label: string; ariaLabel?: string; className: string }[] = [
     {
@@ -134,7 +134,7 @@ export default function VoteButtons({ proposalId }: { proposalId: string }) {
 
       {busy !== null && <p role="status" className="mb-3 text-xs text-slate-400">{t("vote.submitting")}</p>}
       {!address && <p className="text-xs text-slate-500">{t("vote.connect")}</p>}
-      {address && alreadyVoted && <p className="text-xs text-slate-400">{t("vote.alreadyVoted")}</p>}
+      {address && alreadyVoted && <p className="text-xs text-slate-400">Vote again to change your choice.</p>}
       {USE_FIXTURE && <p className="text-xs text-slate-500">{t("vote.unavailable")}</p>}
 
       {notice && (

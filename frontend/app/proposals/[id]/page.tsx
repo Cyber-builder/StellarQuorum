@@ -87,7 +87,7 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
         </section>
       )}
 
-      <ProposalLifecycleActions proposalId={proposal.id} />
+      <ProposalLifecycleActions proposalId={proposal.id} proposer={proposal.proposer} />
 
       {proposal.deposit && <div className="mb-6"><DepositStatus deposit={proposal.deposit} /></div>}
 

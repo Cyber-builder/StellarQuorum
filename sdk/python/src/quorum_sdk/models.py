@@ -62,3 +62,9 @@ class QuorumClientConfig:
     rpc_url: str
     network_passphrase: str
     governance_contract_id: str
+    token_contract_id: str | None = None
+    """Token contract address.  When omitted the client fetches it from get_config()."""
+    request_timeout: float = 15.0
+    """HTTP request timeout in seconds (matches TS DEFAULT_REQUEST_TIMEOUT_MS = 15 000)."""
+    read_retry_attempts: int = 2
+    """Extra attempts after the first failure on transient errors (408, 429, 5xx)."""

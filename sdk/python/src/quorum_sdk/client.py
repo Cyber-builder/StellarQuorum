@@ -1,6 +1,8 @@
 """Unsigned Soroban simulations only: no keys, signing, or submission."""
 
+import random
 import re
+import time
 from typing import Any
 
 from stellar_sdk import Account, Address, SorobanServer, TransactionBuilder, scval, xdr
@@ -22,6 +24,14 @@ PHASES = {
     "Executed", "Failed", "Cancelled", "Expired", "Vetoed",
 }
 
+# Matches transient HTTP status codes (408, 429, 5xx) reported in exception
+# messages.  Only these trigger a retry; contract errors are never retried.
+_TRANSIENT_HTTP_RE = re.compile(r"\b(408|429|5\d{2})\b")
+
+# Backoff constants (mirror TS DEFAULT_RETRY_BASE_DELAY_MS / DEFAULT_RETRY_JITTER_MS).
+_RETRY_BASE_DELAY = 0.1   # seconds
+_RETRY_JITTER = 0.05      # seconds
+
 
 class SimulationError(RuntimeError):
     """The RPC returned a contract simulation error, optionally with a code."""
@@ -42,12 +52,25 @@ def _native(value: Any) -> Any:
     return value
 
 
+def _is_transient_error(exc: BaseException) -> bool:
+    """Return True when *exc* looks like a transient HTTP failure (408/429/5xx)."""
+    return bool(_TRANSIENT_HTTP_RE.search(str(exc)))
+
+
 class QuorumClient:
     def __init__(self, config: QuorumClientConfig):
         self.config = config
-        # Validate the contract before any network request.
+        # Validate both contract ids up-front before any network request.
         Address(config.governance_contract_id)
-        self._server = SorobanServer(config.rpc_url)
+        if config.token_contract_id is not None:
+            Address(config.token_contract_id)
+        from stellar_sdk.client.requests_client import RequestsClient
+        self._server = SorobanServer(
+            config.rpc_url,
+            client=RequestsClient(post_timeout=config.request_timeout),
+        )
+        # Resolved lazily on first token call; cached for the client's lifetime.
+        self._token_contract_id: str | None = config.token_contract_id
 
     def close(self) -> None:
         self._server.close()
@@ -58,7 +81,14 @@ class QuorumClient:
     def __exit__(self, *exc: Any) -> None:
         self.close()
 
-    def _simulate(self, method: str, *args: xdr.SCVal) -> Any:
+    def _resolve_token_contract_id(self) -> str:
+        """Return the token contract id, fetching it from get_config() when not configured."""
+        if self._token_contract_id is None:
+            self._token_contract_id = self.get_config().token
+        return self._token_contract_id
+
+    def _simulate_on(self, contract_id: str, method: str, *args: xdr.SCVal) -> Any:
+        """Simulate *method* on *contract_id* with retry on transient HTTP errors."""
         transaction = (
             TransactionBuilder(
                 source_account=Account(READ_ONLY_SOURCE, 0),
@@ -66,19 +96,42 @@ class QuorumClient:
                 base_fee=100,
             )
             .append_invoke_contract_function_op(
-                contract_id=self.config.governance_contract_id,
+                contract_id=contract_id,
                 function_name=method,
                 parameters=list(args),
             )
             .set_timeout(30)
             .build()
         )
-        response = self._server.simulate_transaction(transaction)
-        if response.error:
-            raise SimulationError(method, response.error)
-        if not response.results:
-            raise RuntimeError(f"Simulation of {method} returned no result")
-        return _native(scval.to_native(xdr.SCVal.from_xdr(response.results[0].xdr)))
+        max_attempts = 1 + max(0, self.config.read_retry_attempts)
+        last_exc: BaseException = RuntimeError("unreachable")
+        for attempt in range(max_attempts):
+            try:
+                response = self._server.simulate_transaction(transaction)
+                # SimulationError is a contract-level error, never a transient
+                # HTTP error — raise it immediately without retrying.
+                if response.error:
+                    raise SimulationError(method, response.error)
+                if not response.results:
+                    raise RuntimeError(f"Simulation of {method} returned no result")
+                return _native(scval.to_native(xdr.SCVal.from_xdr(response.results[0].xdr)))
+            except SimulationError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                if not _is_transient_error(exc) or attempt == max_attempts - 1:
+                    raise
+                delay = _RETRY_BASE_DELAY * (2 ** attempt) + random.uniform(0, _RETRY_JITTER)
+                time.sleep(delay)
+        raise last_exc  # pragma: no cover
+
+    def _simulate(self, method: str, *args: xdr.SCVal) -> Any:
+        """Simulate *method* on the governance contract."""
+        return self._simulate_on(self.config.governance_contract_id, method, *args)
+
+    def _simulate_token(self, method: str, *args: xdr.SCVal) -> Any:
+        """Simulate *method* on the token contract, resolving it if needed."""
+        return self._simulate_on(self._resolve_token_contract_id(), method, *args)
 
     def get_proposal(self, proposal_id: int) -> Proposal | None:
         """Return a proposal, or None only for the contract's ProposalNotFound."""
@@ -164,6 +217,34 @@ class QuorumClient:
             "get_past_votes", scval.to_address(account), scval.to_uint32(ledger)
         )
         return int(raw)
+
+    # ─── Token reads (issue #618) ─────────────────────────────────────────
+
+    def balance(self, account: str) -> int:
+        """Return the live QUORUM token balance of *account* (i128, in stroops)."""
+        return int(self._simulate_token("balance", scval.to_address(account)))
+
+    def get_past_balance(self, account: str, ledger: int) -> int:
+        """Return the token balance of *account* at the end of *ledger* (i128)."""
+        if isinstance(ledger, bool) or not isinstance(ledger, int) or not 0 <= ledger <= 0xFFFFFFFF:
+            raise ValueError("ledger must be a non-negative u32")
+        return int(self._simulate_token(
+            "get_past_balance", scval.to_address(account), scval.to_uint32(ledger)
+        ))
+
+    def total_supply(self) -> int:
+        """Return the current total token supply (i128, in stroops)."""
+        return int(self._simulate_token("total_supply"))
+
+    def get_past_total_supply(self, ledger: int) -> int:
+        """Return the total token supply at the end of *ledger* (i128)."""
+        if isinstance(ledger, bool) or not isinstance(ledger, int) or not 0 <= ledger <= 0xFFFFFFFF:
+            raise ValueError("ledger must be a non-negative u32")
+        return int(self._simulate_token("get_past_total_supply", scval.to_uint32(ledger)))
+
+    def decimals(self) -> int:
+        """Return the token's decimal places (u32; always 7 for QUORUM)."""
+        return int(self._simulate_token("decimals"))
 
     def _build_transaction(self, source: str, method: str, *args: xdr.SCVal) -> str:
         """Build and simulate a write call, returning unsigned base64 XDR."""

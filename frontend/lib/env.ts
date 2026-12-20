@@ -10,7 +10,25 @@
 
 export const DEFAULT_RPC_URL = "https://soroban-testnet.stellar.org";
 export const DEFAULT_NETWORK_PASSPHRASE = "Test SDF Network ; September 2015";
+export const MAINNET_PASSPHRASE = "Public Global Stellar Network ; September 2015";
 export const DEFAULT_SITE_URL = "https://quorum.stellar.org";
+
+/**
+ * Maps a Stellar network passphrase to the string Albedo expects in its `tx`
+ * call. Albedo only supports the two canonical Stellar networks; any other
+ * passphrase (a private test-net, a Futurenet deployment, …) is rejected so
+ * the caller gets a clear error rather than a silent wrong-network signature.
+ *
+ * @throws {Error} when the passphrase is not one Albedo recognises.
+ */
+export function albedoNetworkFromPassphrase(passphrase: string): "public" | "testnet" {
+  if (passphrase === MAINNET_PASSPHRASE) return "public";
+  if (passphrase === DEFAULT_NETWORK_PASSPHRASE) return "testnet";
+  throw new Error(
+    `Albedo only supports the public mainnet and the Stellar testnet. ` +
+      `The configured network passphrase is not supported: "${passphrase}".`,
+  );
+}
 
 /** Every variable the frontend reads, and what happens when it is unset. */
 export const ENV_VARS = [

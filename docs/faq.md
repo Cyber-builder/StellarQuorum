@@ -6,6 +6,8 @@ Frequently asked questions for contributors and users of Quorum governance.
 
 ## User FAQ
 
+> Seeing `Error(Contract, #N)` or wallet/RPC failures? See the [Troubleshooting Guide](./troubleshooting.md).
+
 ### Governance Participation
 
 **Q: Why didn't my vote count?**
