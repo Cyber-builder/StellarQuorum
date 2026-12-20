@@ -11,7 +11,9 @@ import { getDelegate } from "@/lib/delegation";
 type DelegationChange = DelegatedEvent & { ledger: number };
 
 export default function DelegationPage() {
-  const { address, connect, pending } = useWallet();
+  const { address, activeWalletId, availableWallets, connect, pending } = useWallet();
+  const [delegatee, setDelegatee] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [history, setHistory] = useState<DelegationChange[]>([]);
   const [currentDelegate, setCurrentDelegate] = useState<string | null>(null);
   const [startLedger, setStartLedger] = useState<number | null>(null);
@@ -39,6 +41,23 @@ export default function DelegationPage() {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [address]);
+
+  async function submitDelegation(undelegate = false) {
+    if (!address || USE_FIXTURE) return;
+    const wallet = availableWallets.find(candidate => candidate.id === activeWalletId);
+    if (!wallet || (!undelegate && !delegatee.trim())) return;
+    setSubmitting(true); setError(null);
+    try {
+      const client = await createQuorumClient();
+      const xdr = undelegate
+        ? await client.buildUndelegate(address)
+        : await client.buildDelegate(address, delegatee.trim());
+      await client.submitAndWait(await wallet.signTransaction(xdr));
+      setDelegatee("");
+      setHistory(await client.getDelegationEvents(address));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setSubmitting(false); }
+  }
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">

@@ -20,7 +20,7 @@ Soroban smart contract implementing on-chain governance for the Quorum protocol.
 - `set_proposal_deposit` — set the deposit a proposer locks when opening a proposal (admin only; `0` disables it)
 - `set_proposer_cooldown` — set how many ledgers a proposer waits between proposals (admin only; `0` disables it)
 - `update_config` — change the quorum, voting period and timelock after deployment; each argument is optional (admin only)
-- `set_proposal_action` — append a call (with arguments) the proposal makes on execution; up to 10 per proposal (proposer only, while voting is open)
+- `set_proposal_action` — append a call (with arguments) the proposal makes on execution; up to 10 per proposal (proposer only, before voting opens / before `start_ledger`)
 - `get_proposal_actions` — the calls a proposal makes on execution, in order
 - `veto` — block a queued proposal during the timelock (guardian only)
 - `set_guardian` — replace the guardian (admin only)
@@ -420,6 +420,55 @@ fn get_delegate(env, account: Address) -> Result<Address, GovernanceError>
 
 **Errors:** `NotInitialized` (18).
 
+### Additional function reference
+
+The entries below cover the remaining exported contract functions (grouped by area). Signatures follow the contract; see `contracts/governance/src/lib.rs` for the authoritative source.
+
+#### Metadata / version
+- `version() -> String` — returns the contract package version. No auth, no errors, no events.
+
+#### Proposal creation variants
+- `create_cosponsored_proposal(proposer, cosponsors: Vec<Address>, title, description, metadata_uri) -> Result<u64, GovernanceError>` — like `create_proposal`, but cosponsors must authorize and their live balances are combined with the proposer's against `proposal_threshold`. Errors/events: same validation/creation path as `create_proposal` plus `InvalidCosponsors` (28) for bad cosponsor lists. Emits `proposal_created`.
+- `create_conviction_proposal(proposer, title, description, metadata_uri) -> Result<u64, GovernanceError>` — creates an executable proposal decided by decayed conviction support. Same auth/validation/errors/events as `create_proposal`; emits `proposal_created` with `kind=Conviction`.
+- `create_signaling_proposal(proposer, title, description, metadata_uri) -> Result<u64, GovernanceError>` — creates a non-executable signaling proposal. Same auth/validation/errors/events as `create_proposal` (and subject to pause/cooldown/threshold/deposit rules). Emits `proposal_created` with `kind=Signaling`.
+
+#### Voting / delegation reads
+- `get_past_votes(account, ledger) -> Result<i128, GovernanceError>` — proxies token snapshot voting power at `ledger`. No auth. Errors: `NotInitialized` (18). No events.
+- `get_vote(proposal_id, voter) -> Option<u32>` — returns recorded choice (`0` Against, `1` For, `2` Abstain) or `None`. No auth/errors/events.
+- `get_vote_weight(proposal_id, voter) -> Option<i128>` — returns the counted snapshot weight for the recorded vote, or `None`. No auth/errors/events.
+- `get_voting_power(proposal_id, voter) -> Result<i128, GovernanceError>` — returns the effective voting power the address would have for `proposal_id` at its snapshot. No auth. Errors: `ProposalNotFound` (3), `NotInitialized` (18). No events.
+
+#### Proposal listing / status views
+- `get_proposals(start, limit) -> Result<Vec<Proposal>, GovernanceError>` — paginated proposals (1-indexed `start`, limit capped to 100). No auth; out-of-range start returns empty list. No events.
+- `get_proposal_summaries(start, limit) -> Result<Vec<ProposalSummary>, GovernanceError>` — lightweight paginated summaries (omits description/metadata URI). Same pagination behavior. No events.
+- `get_proposals_by_proposer(proposer, start: Option<u64>, limit: Option<u32>) -> Vec<Proposal>` — paginated proposals opened by `proposer` (defaults: start 1, limit 100). No auth/errors; out-of-range returns empty list. No events.
+- `get_proposal_phase(id) -> Result<ProposalPhase, GovernanceError>` — derived lifecycle phase at current ledger (read-only; may report `Expired` before `mark_expired()` is called). Errors: `ProposalNotFound` (3). No events.
+- `get_quorum_progress(id) -> Result<u32, GovernanceError>` — quorum progress in basis points, capped at 10000. Errors: `ProposalNotFound` (3), `Overflow` (13). No events.
+- `has_reached_quorum(proposal_id) -> Result<bool, GovernanceError>` — whether total votes meet `quorum_required`. Errors: `ProposalNotFound` (3), `Overflow` (13). No events.
+- `get_governance_stats() -> GovernanceStats` — O(1) governance counters. No auth/errors/events.
+
+#### Actions / execution helpers
+- `get_proposal_actions(proposal_id) -> Vec<ProposalAction>` — returns attached actions in order (empty if none). No auth/errors/events.
+- `get_cosponsors(proposal_id) -> Vec<Address>` — returns cosponsors (empty if none). No auth/errors/events.
+- `get_conviction(proposal_id) -> Option<ConvictionTally>` — returns the conviction tally decayed to the current ledger, or `None` for non-conviction proposals. No auth/errors/events.
+- `mark_expired(proposal_id) -> Result<(), GovernanceError>` — permissionless; marks a `Queued` proposal `Expired` after its execution grace period elapses. Errors: `ProposalNotFound` (3), `ContractPaused` (16), `ProposalNotPassed` (7) if not queued, `Overflow` (13), `TimelockNotExpired` (12) if grace period has not elapsed. Emits `proposal_expired`.
+- `extend_proposal_ttl(proposal_id) -> Result<(), GovernanceError>` — permissionless TTL extension. Errors: `ProposalNotFound` (3). No events.
+
+#### Admin / config / safety
+- `update_config(caller, new_quorum_bps, new_voting_period, new_timelock) -> Result<(), GovernanceError>` — admin-only config update; `None` leaves a field unchanged. Validates before writing. Errors: `NotInitialized` (18), `Unauthorized` (2), `InvalidQuorumBps` (17), `MinimumQuorumRequired` (22), `InvalidVotingPeriod` (39), `MinimumTimelockRequired` (23). Emits `config_updated`.
+- `set_proposal_deposit(amount) -> Result<(), GovernanceError>` — admin-only; sets deposit (`0` disables). Errors: `NotInitialized` (18), `InvalidAmount` (29). Emits `proposal_deposit_updated`.
+- `set_proposer_cooldown(ledgers) -> Result<(), GovernanceError>` — admin-only; sets proposer cooldown (`0` disables). Errors: `NotInitialized` (18). Emits `proposer_cooldown_updated`.
+- `transfer_admin(new_admin) -> Result<(), GovernanceError>` — admin-only; starts two-step admin transfer. Errors: `NotInitialized` (18). Emits `admin_transfer_proposed`.
+- `accept_admin() -> Result<(), GovernanceError>` — pending admin accepts transfer. Errors: `Unauthorized` (2) if no pending admin / wrong signer, `NotInitialized` (18). Emits `admin_transferred`.
+- `cancel_admin_transfer() -> Result<(), GovernanceError>` — admin-only; clears pending admin transfer. Errors: `NotInitialized` (18). Emits `admin_transfer_cancelled`.
+- `update_guardian(caller, new_guardian) -> Result<(), GovernanceError>` — current guardian rotates guardian role. Errors: `NotInitialized` (18), `Unauthorized` (2). Emits `guardian_changed`.
+- `allow_target(target) -> Result<(), GovernanceError>` — admin-only allowlist add. Errors: `NotInitialized` (18). Emits `target_allowlist_updated`.
+- `disallow_target(target) -> Result<(), GovernanceError>` — admin-only allowlist remove. Errors: `NotInitialized` (18). Emits `target_allowlist_updated`.
+- `is_target_allowed(target) -> bool` — allowlist read. No auth/errors/events.
+- `pause(caller) -> Result<(), GovernanceError>` — admin or guardian; idempotent. Errors: `NotInitialized` (18), `Unauthorized` (2). Emits `contract_paused` when state changes.
+- `unpause() -> Result<(), GovernanceError>` — admin-only; idempotent. Errors: `NotInitialized` (18). Emits `contract_unpaused` when state changes.
+- `upgrade(caller, new_wasm_hash) -> Result<(), GovernanceError>` — admin-only WASM upgrade. Errors: `NotInitialized` (18), `Unauthorized` (2). Emits `upgraded`.
+
 ### Error codes
 
 | Code | Variant | Code | Variant |
@@ -447,15 +496,16 @@ fn get_delegate(env, account: Address) -> Result<Address, GovernanceError>
 
 ## Emergency Pause
 
-The contract supports an emergency pause mechanism to halt proposal creation and
-execution if a vulnerability is discovered:
+The contract supports an emergency pause mechanism to halt governance state transitions
+if a vulnerability is discovered:
 
 - **Who can pause**: Admin or guardian
 - **Who can unpause**: Admin only
-- **Blocked operations**: `create_proposal()` and `execute()`
-- **Unaffected operations**: `vote()`, `finalize()`, reads
+- **Blocked operations**: proposal creation (`create_*_proposal()`), `vote()`, `finalize()`, `execute()`, `set_proposal_action()`, and `mark_expired()`
+- **Still available while paused**: `cancel()` (proposer), `veto()` (guardian, within timelock window), delegation facade calls, admin/guardian key & config management, `upgrade()`, `extend_proposal_ttl()`, and read/view functions
+- **Deadlines**: pause does **not** extend proposal deadlines; ledgers continue advancing
 
-This provides a protocol-wide stop distinct from the per-proposal guardian veto.
+This provides a protocol-wide stop distinct from the per-proposal guardian veto. See [ADR 002: Pause Semantics](../../docs/adr/002-pause-semantics.md) for the recorded rationale and risks.
 
 ## Execution Grace Period
 
