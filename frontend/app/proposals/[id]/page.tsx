@@ -91,6 +91,8 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
 
       {proposal.deposit && <div className="mb-6"><DepositStatus deposit={proposal.deposit} /></div>}
 
+      {proposal.deposit && <div className="mb-6"><DepositStatus deposit={proposal.deposit} /></div>}
+
       {/* Description */}
       <div className="p-5 rounded-xl bg-[#0d1520] border border-[#1a2535] mb-6">
         <h2 className="font-semibold text-white mb-3">{t("common.description")}</h2>
