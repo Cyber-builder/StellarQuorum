@@ -5,6 +5,7 @@ import { SimulationBatcher, postSimulationBatch } from './batch.js';
 import { GovernanceContractError, GOVERNANCE_ERROR_MESSAGES, GovernanceError, governanceErrorFromCode, parseGovernanceError, RpcTimeoutError, TransactionFailedError, TransactionRetryLaterError, contractErrorCode } from './errors.js';
 import { decodeEvent } from './events.js';
 import type { DelegatedEvent, ProposalVetoedEvent } from './events.js';
+import { getMethodsToInvalidate } from './cache-invalidation.js';
 
 /**
  * Source account used for read-only simulation.
@@ -429,6 +430,44 @@ export class QuorumClient {
   }
 
   /**
+   * Returns the voting weight counted for `voter` on `proposalId`, or `null`
+   * if `voter` has not voted on the proposal (issue #603).
+   */
+  async getVoteWeight(proposalId: bigint, voter: string, options?: ReadOptions): Promise<bigint | null> {
+    return this.cache.read('getVoteWeight', [proposalId, voter], options, async () => {
+      const weight = await this.simulate<bigint | null | undefined>(
+        'get_vote_weight',
+        nativeToScVal(proposalId, { type: 'u64' }),
+        new Address(voter).toScVal(),
+      );
+      return weight === null || weight === undefined ? null : BigInt(weight);
+    });
+  }
+
+  /**
+   * Fetches a page of lightweight proposal summaries (omitting 10 KB
+   * descriptions) from `get_proposal_summaries(start, limit)` (issue #603).
+   */
+  async getProposalSummaries(
+    params: { offset: number; limit: number },
+    options?: ReadOptions,
+  ): Promise<ProposalSummary[]> {
+    return this.cache.read(
+      'getProposalSummaries',
+      [params.offset, params.limit],
+      options,
+      async () => {
+        const raw = await this.simulate<RawProposalSummary[]>(
+          'get_proposal_summaries',
+          nativeToScVal(BigInt(params.offset), { type: 'u64' }),
+          nativeToScVal(params.limit, { type: 'u32' }),
+        );
+        return (raw ?? []).map(decodeProposalSummary);
+      },
+    );
+  }
+
+  /**
    * Lists proposals matching `status` (issue #462).
    *
    * When `options.limit` is provided, pages through proposals until `limit`
@@ -651,6 +690,16 @@ export class QuorumClient {
   }
 
   /**
+   * Total voting supply (`total_supply + total_stake_boost`) from the token
+   * contract's `total_voting_supply()` view (issue #604).
+   */
+  async totalVotingSupply(options?: ReadOptions): Promise<bigint> {
+    return this.cache.read('totalVotingSupply', [], options, () =>
+      this.simulateToken<bigint>('total_voting_supply'),
+    );
+  }
+
+  /**
    * Total QUORUM supply as of the end of `ledger`.
    *
    * Supply history is never pruned, so this answers for closed proposals too.
@@ -761,6 +810,28 @@ export class QuorumClient {
     }
   }
 
+  /** Extract the contract function name from a signed transaction's invokeHostFunction operation. */
+  private getInvokedFunctionName(signedXdr: string): string | undefined {
+    try {
+      const transaction = TransactionBuilder.fromXDR(signedXdr, this.config.networkPassphrase);
+      if (!(transaction instanceof Transaction)) return undefined;
+      if (transaction.operations.length !== 1) return undefined;
+      const op = transaction.operations[0];
+      if (op.type !== 'invokeHostFunction') return undefined;
+      const invoke = op as Parameters<typeof xdr.Operation.operationBody>[0];
+      if (!invoke.args || invoke.args.length < 1) return undefined;
+      const arg = invoke.args[0];
+      if (arg.switch() !== xdr.ScValType.scvTypeVec()) return undefined;
+      const vec = arg.vec();
+      if (!vec || vec.length < 1) return undefined;
+      const fn = vec[0];
+      if (fn.switch() !== xdr.ScValType.scvTypeSymbol()) return undefined;
+      return fn.sym()?.toString('utf8');
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Submit already-signed XDR once, then poll until the network confirms it. */
   async submitAndWait(signedXdr: string, options?: TransactionConfirmationOptions): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
     const transaction = TransactionBuilder.fromXDR(signedXdr, this.config.networkPassphrase);
@@ -785,7 +856,20 @@ export class QuorumClient {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       const result = await this.read('getTransaction', () => this.server.getTransaction(submitted.hash));
-      if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) return result;
+      if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        // After successful confirmation, invalidate cache entries that may have changed
+        const functionName = this.getInvokedFunctionName(signedXdr);
+        const methodsToInvalidate = getMethodsToInvalidate(functionName);
+        if (methodsToInvalidate !== undefined) {
+          for (const method of methodsToInvalidate) {
+            this.cache.invalidate(method);
+          }
+        } else {
+          // Unknown function or multi-operation transaction: clear entire cache
+          this.cache.invalidate();
+        }
+        return result;
+      }
       if (result.status === rpc.Api.GetTransactionStatus.FAILED) {
         const message = formatTransactionFailure(result);
         throw new TransactionFailedError(result.txHash, message, contractErrorCode(message));
@@ -969,6 +1053,55 @@ export class QuorumClient {
   }
 
   /**
+   * Builds signable XDR for `create_signaling_proposal` (issue #602).
+   *
+   * Creates a non-executable signaling proposal with no on-chain actions.
+   * `source` pays the transaction fee and defaults to `proposer`.
+   */
+  async buildCreateSignalingProposal(
+    proposer: string,
+    title: string,
+    description: string,
+    metadataUri: string = '',
+    source?: string,
+  ): Promise<string> {
+    return this.buildGovernanceTransaction(
+      source ?? proposer,
+      'create_signaling_proposal',
+      new Address(proposer).toScVal(),
+      nativeToScVal(title, { type: 'string' }),
+      nativeToScVal(description, { type: 'string' }),
+      nativeToScVal(metadataUri, { type: 'string' }),
+    );
+  }
+
+  /**
+   * Builds signable XDR for `set_proposal_action` (issue #602).
+   *
+   * Attaches an on-chain execution action (`target.functionName(args)`) to an
+   * executable proposal. Must land before the proposal's `start_ledger`
+   * (while voting has not yet begun). `source` defaults to `proposer`.
+   */
+  async buildSetProposalAction(
+    proposer: string,
+    proposalId: bigint,
+    target: string,
+    functionName: string,
+    args: xdr.ScVal[],
+    source?: string,
+  ): Promise<string> {
+    return this.buildGovernanceTransaction(
+      source ?? proposer,
+      'set_proposal_action',
+      new Address(proposer).toScVal(),
+      nativeToScVal(proposalId, { type: 'u64' }),
+      new Address(target).toScVal(),
+      nativeToScVal(functionName, { type: 'symbol' }),
+      xdr.ScVal.scvVec(args),
+    );
+  }
+
+  /**
    * Builds signable XDR for `create_cosponsored_proposal` (issue #451).
    *
    * Note: Every address in `cosponsors` must also sign the resulting transaction
@@ -1021,6 +1154,30 @@ export class QuorumClient {
     return this.buildGovernanceTransaction(
       buildTarget(source, proposer),
       'create_conviction_proposal',
+      new Address(proposer).toScVal(),
+      nativeToScVal(title, { type: 'string' }),
+      nativeToScVal(description, { type: 'string' }),
+      nativeToScVal(metadataUri, { type: 'string' }),
+    );
+  }
+
+  /**
+   * Builds signable XDR for `create_signaling_proposal` (issue #637).
+   *
+   * A signaling proposal records the community's position and carries no
+   * on-chain actions; it is never executed. `source` pays the fee and defaults
+   * to `proposer`.
+   */
+  async buildCreateSignalingProposal(
+    proposer: string,
+    title: string,
+    description: string,
+    metadataUri = '',
+    source?: string,
+  ): Promise<string> {
+    return this.buildGovernanceTransaction(
+      source ?? proposer,
+      'create_signaling_proposal',
       new Address(proposer).toScVal(),
       nativeToScVal(title, { type: 'string' }),
       nativeToScVal(description, { type: 'string' }),
@@ -1181,6 +1338,63 @@ export class QuorumClient {
 
   // ─── Token builders (issue #117) ─────────────────────────────────────────
 
+  /** Builds `pause(caller)`; caller must be the governance admin. */
+  async buildPause(caller: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? caller, 'pause', new Address(caller).toScVal());
+  }
+
+  /** Builds `unpause()`; the stored admin must authorize. */
+  async buildUnpause(admin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'unpause');
+  }
+
+  /** Builds `set_guardian(new_guardian)`; the stored admin must authorize. */
+  async buildSetGuardian(admin: string, newGuardian: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'set_guardian', new Address(newGuardian).toScVal());
+  }
+
+  /** Builds `allow_target(target)`; the stored admin must authorize. */
+  async buildAllowTarget(admin: string, target: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'allow_target', new Address(target).toScVal());
+  }
+
+  /** Builds `disallow_target(target)`; the stored admin must authorize. */
+  async buildDisallowTarget(admin: string, target: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'disallow_target', new Address(target).toScVal());
+  }
+
+  /** Builds `set_proposal_deposit(amount)`; the stored admin must authorize. */
+  async buildSetProposalDeposit(admin: string, amount: bigint, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'set_proposal_deposit', nativeToScVal(amount, { type: 'i128' }));
+  }
+
+  /** Builds `set_proposer_cooldown(ledgers)`; the stored admin must authorize. */
+  async buildSetProposerCooldown(admin: string, ledgers: number, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'set_proposer_cooldown', nativeToScVal(ledgers, { type: 'u32' }));
+  }
+
+  /** Builds `transfer_admin(new_admin)`; the stored admin must authorize. */
+  async buildTransferAdmin(admin: string, newAdmin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'transfer_admin', new Address(newAdmin).toScVal());
+  }
+
+  /** Builds `accept_admin()`; the pending admin must authorize. */
+  async buildAcceptAdmin(admin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'accept_admin');
+  }
+
+  /** Builds `cancel_admin_transfer()`; the stored admin must authorize. */
+  async buildCancelAdminTransfer(admin: string, source?: string): Promise<string> {
+    return this.buildGovernanceTransaction(source ?? admin, 'cancel_admin_transfer');
+  }
+
+  /** Builds `upgrade(caller, new_wasm_hash)`; caller must be the admin. */
+  async buildUpgrade(caller: string, wasmHash: string, source?: string): Promise<string> {
+    const hash = Buffer.from(wasmHash.replace(/^0x/, ''), 'hex');
+    if (hash.length !== 32) throw new Error('wasmHash must be a 32-byte hex string');
+    return this.buildGovernanceTransaction(source ?? caller, 'upgrade', new Address(caller).toScVal(), nativeToScVal(hash, { type: 'bytes' }));
+  }
+
   /**
    * Builds signable XDR for `transfer(from, to, amount)`.
    * `from` must sign; `source` pays the fee and defaults to `from`.
@@ -1256,6 +1470,37 @@ export class QuorumClient {
       new Address(staker).toScVal(),
       nativeToScVal(amount, { type: 'i128' }),
       nativeToScVal(durationLedgers, { type: 'u32' }),
+    );
+  }
+
+  /**
+   * Builds signable XDR for `increase_stake(owner, amount)` (issue #604).
+   *
+   * Requires an active stake lock for `owner` and `amount > 0` within the
+   * owner's spendable balance. `source` defaults to `owner`.
+   */
+  async buildIncreaseStake(owner: string, amount: bigint, source?: string): Promise<string> {
+    return this.buildTokenTransaction(
+      source ?? owner,
+      'increase_stake',
+      new Address(owner).toScVal(),
+      nativeToScVal(amount, { type: 'i128' }),
+    );
+  }
+
+  /**
+   * Builds signable XDR for `extend_stake(owner, new_unlock_ledger)` (issue #604).
+   *
+   * Requires an active stake lock for `owner`. `newUnlockLedger` must be
+   * strictly later than the current `unlock_ledger` and no more than 365 days
+   * (`MAX_LOCK_LEDGERS`) ahead of the current ledger. `source` defaults to `owner`.
+   */
+  async buildExtendStake(owner: string, newUnlockLedger: number, source?: string): Promise<string> {
+    return this.buildTokenTransaction(
+      source ?? owner,
+      'extend_stake',
+      new Address(owner).toScVal(),
+      nativeToScVal(newUnlockLedger, { type: 'u32' }),
     );
   }
 
@@ -1466,6 +1711,38 @@ function decodeConvictionTally(raw: RawConvictionTally): ConvictionTally {
     forConviction: raw.for_conviction,
     againstConviction: raw.against_conviction,
     updatedLedger: raw.updated_ledger,
+  };
+}
+
+interface RawProposalSummary {
+  id: bigint;
+  proposer: string;
+  title: string;
+  for_votes: bigint;
+  against_votes: bigint;
+  abstain_votes: bigint;
+  snapshot_ledger: number;
+  start_ledger: number;
+  end_ledger: number;
+  queue_ledger: number;
+  status: [string];
+  kind?: [string];
+}
+
+function decodeProposalSummary(raw: RawProposalSummary): ProposalSummary {
+  return {
+    id: raw.id,
+    proposer: raw.proposer,
+    title: raw.title,
+    forVotes: raw.for_votes,
+    againstVotes: raw.against_votes,
+    abstainVotes: raw.abstain_votes,
+    snapshotLedger: raw.snapshot_ledger,
+    startLedger: raw.start_ledger,
+    endLedger: raw.end_ledger,
+    queueLedger: raw.queue_ledger,
+    status: decodeStatus(raw.status),
+    kind: decodeKind(raw.kind),
   };
 }
 

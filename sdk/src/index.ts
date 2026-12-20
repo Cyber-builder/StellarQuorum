@@ -8,6 +8,7 @@ export type {
   AdminTransferCancelledEvent,
   ApproveEvent,
   BurnEvent,
+  ConfigUpdatedEvent,
   ContractInitializedEvent,
   ContractPauseEvent,
   DelegatedEvent,
