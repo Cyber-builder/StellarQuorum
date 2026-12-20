@@ -25,6 +25,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 34000,
     quorumRequired: 500000,
     category: "Financial",
+    kind: "Executable",
     actions: [{ description: "Update fee parameter in FeeController contract", contractAddress: "CCFEECONTROLLER...A7BX", functionName: "set_fee_bps", args: [500], allowed: true }],
     cosponsors: ["GCO...SP01", "GCO...SP02"],
     votes: [
@@ -49,6 +50,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 45000,
     quorumRequired: 500000,
     category: "Financial",
+    kind: "Executable",
     actions: [{ description: "Register USDC as collateral asset", contractAddress: "CCOLLATERAL...B3QW", functionName: "add_collateral_asset" }],
     votes: [
       { voter: "GAAA...1BBB", choice: "for", weight: 450000, timestamp: "2026-04-28T08:00:00Z" },
@@ -71,6 +73,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 22000,
     quorumRequired: 200000,
     category: "Security",
+    kind: "Executable",
     actions: [{ description: "Pause XLM/USDT pool", contractAddress: "CCPOOL...XLM_USDT", functionName: "set_paused" }],
     votes: [
       { voter: "GLMN...4OPQ", choice: "against", weight: 280000, timestamp: "2026-05-02T19:00:00Z" },
@@ -92,6 +95,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 56000,
     quorumRequired: 400000,
     category: "Treasury",
+    kind: "Executable",
     actions: [{ description: "Transfer 25,000 XLM tranche 1", contractAddress: "CCTREASURY...M2NK", functionName: "transfer" }],
     votes: [
       { voter: "GPQR...2STU", choice: "for", weight: 300000, timestamp: "2026-05-15T08:00:00Z" },
@@ -113,6 +117,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 12000,
     quorumRequired: 500000,
     category: "Governance",
+    kind: "Executable",
     actions: [
       { description: "Deploy Governance v2 contract", contractAddress: "CCGOV_V2...X7QP", functionName: "deploy" },
       { description: "Transfer governance admin to v2", contractAddress: "CCGOV_V1...A3NM", functionName: "transfer_admin" },
@@ -137,6 +142,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 8000,
     quorumRequired: 300000,
     category: "Technical",
+    kind: "Executable",
     actions: [{ description: "Unregister v1 oracle from PriceFeed contract", contractAddress: "CCPRICEFEED...R4EW", functionName: "remove_oracle" }],
     votes: [
       { voter: "GZAB...0CDE", choice: "for", weight: 500000, timestamp: "2026-04-20T10:00:00Z" },
@@ -157,6 +163,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 0,
     quorumRequired: 500000,
     category: "Governance",
+    kind: "Signaling",
     actions: [{ description: "Update quorum parameter", contractAddress: "CCGOV_V2...X7QP", functionName: "set_quorum_bps" }],
     votes: [],
   },
@@ -174,6 +181,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 90000,
     quorumRequired: 500000,
     category: "Security",
+    kind: "Executable",
     actions: [{ description: "Transfer 120,000 XLM to Trail of Bits escrow", contractAddress: "CCTREASURY...M2NK", functionName: "transfer" }],
     votes: [
       { voter: "GXYZ...9ABC", choice: "against", weight: 320000, timestamp: "2026-03-15T11:00:00Z" },
@@ -195,6 +203,7 @@ export const PROPOSALS: Proposal[] = [
     abstainVotes: 20000,
     quorumRequired: 500000,
     category: "Treasury",
+    kind: "Executable",
     actions: [],
     votes: [],
     veto: {
@@ -276,7 +285,8 @@ export function toUiProposal(p: ChainProposal, latestLedger: number, now = Date.
     againstVotes: Number(p.againstVotes),
     abstainVotes: Number(p.abstainVotes),
     quorumRequired: Number(p.quorumRequired),
-    category,
+    category: "General",
+    kind: p.kind,
     actions: [],
     votes: [],
     conviction,
