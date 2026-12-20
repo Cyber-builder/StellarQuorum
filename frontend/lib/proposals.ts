@@ -289,6 +289,7 @@ export function toUiProposal(p: ChainProposal, latestLedger: number, now = Date.
     kind: p.kind,
     actions: [],
     votes: [],
+    metadataUri: p.metadataUri || undefined,
     conviction,
     timelockExpiry,
   };

@@ -45,6 +45,7 @@ export interface Proposal {
   votes: Vote[];
   category: string;
   cosponsors?: string[];
+  metadataUri?: string;
   veto?: { guardian: string; reason: string };
   conviction?: { forConviction: bigint; againstConviction: bigint; updatedLedger: number };
   kind: ProposalKind;
