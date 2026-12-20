@@ -1,5 +1,6 @@
 import { WalletAdapter } from "./types";
 import { t } from "@/lib/i18n";
+import { albedoNetworkFromPassphrase, getEnv } from "@/lib/env";
 
 /**
  * The subset of the `@albedo-link/intent` API this adapter uses. Albedo is a
@@ -36,8 +37,11 @@ export class AlbedoAdapter implements WalletAdapter {
   name = "Albedo";
   private publicKey: string | null = null;
 
-  constructor(private readonly getIntent: () => AlbedoIntent | undefined = () =>
-    typeof window !== "undefined" ? window.albedo : undefined) {}
+  constructor(
+    private readonly getIntent: () => AlbedoIntent | undefined = () =>
+      typeof window !== "undefined" ? window.albedo : undefined,
+    private readonly networkPassphrase: string = getEnv().networkPassphrase,
+  ) {}
 
   isAvailable(): boolean {
     return !!this.getIntent();
@@ -67,10 +71,11 @@ export class AlbedoAdapter implements WalletAdapter {
   async signTransaction(transaction: string): Promise<string> {
     const albedo = this.getIntent();
     if (!albedo) throw new Error(t("nav.noWallet"));
+    const network = albedoNetworkFromPassphrase(this.networkPassphrase);
     try {
       const { signed_envelope_xdr } = await albedo.tx({
         xdr: transaction,
-        network: "testnet",
+        network,
         ...(this.publicKey ? { pubkey: this.publicKey } : {}),
       });
       return signed_envelope_xdr;
