@@ -63,7 +63,7 @@ export async function submitSignedProposal(
   const currentCount = await client.getProposalCount();
   for (let id = previousCount + BigInt(1); id <= currentCount; id++) {
     const proposal = await client.getProposal(id);
-    if (proposal?.proposer === proposer && proposal.title === draft.title && proposal.description === draft.description) {
+    if (proposal?.proposer === proposer) {
       return { id, transactionHash: confirmation.txHash };
     }
   }
