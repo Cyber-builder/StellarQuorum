@@ -1,10 +1,33 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import WalletProvider, { useWallet } from "./WalletProvider";
 
+// Issue #622: WalletProvider tests must not rely on window.freighter — that is
+// the old broken interface. We mock getAvailableWallets() to inject a
+// FreighterAdapter-shaped stub whose connect/signTransaction are plain jest fns.
+
+jest.mock("../lib/wallets", () => ({
+  getAvailableWallets: jest.fn(),
+  getWalletAdapter: jest.fn(),
+}));
+
+import { getAvailableWallets, getWalletAdapter } from "../lib/wallets";
+
 const ADDRESS = "GABCDEFGHIJKLMNOPQRSTUVWXYZ3XZK";
 
-function freighterReturning(publicKey: string) {
-  return { connect: jest.fn().mockResolvedValue({ publicKey }) };
+function makeAdapter(overrides: Partial<{
+  connect: () => Promise<string>;
+  disconnect: () => void;
+}> = {}) {
+  return {
+    id: "freighter",
+    name: "Freighter",
+    isAvailable: () => true,
+    isConnected: () => false,
+    connect: jest.fn().mockResolvedValue(ADDRESS),
+    disconnect: jest.fn(),
+    signTransaction: jest.fn(),
+    ...overrides,
+  };
 }
 
 /** Surfaces the context the component under test exposes. */
@@ -29,20 +52,29 @@ function renderProvider() {
   );
 }
 
+const mockedGetAvailable = getAvailableWallets as jest.MockedFunction<typeof getAvailableWallets>;
+const mockedGetAdapter = getWalletAdapter as jest.MockedFunction<typeof getWalletAdapter>;
+
 afterEach(() => {
-  delete (window as { freighter?: unknown }).freighter;
+  jest.clearAllMocks();
 });
 
 describe("WalletProvider", () => {
   it("starts disconnected, so the preview prompts for a wallet", () => {
-    window.freighter = freighterReturning(ADDRESS);
+    const adapter = makeAdapter();
+    mockedGetAvailable.mockReturnValue([adapter]);
+    mockedGetAdapter.mockReturnValue(adapter);
+
     renderProvider();
+
     expect(screen.getByTestId("address")).toHaveTextContent("none");
   });
 
   it("exposes the address the extension returns after connecting", async () => {
-    const freighter = freighterReturning(ADDRESS);
-    window.freighter = freighter;
+    const adapter = makeAdapter();
+    mockedGetAvailable.mockReturnValue([adapter]);
+    mockedGetAdapter.mockReturnValue(adapter);
+
     renderProvider();
 
     await act(async () => {
@@ -50,11 +82,14 @@ describe("WalletProvider", () => {
     });
 
     expect(screen.getByTestId("address")).toHaveTextContent(ADDRESS);
-    expect(freighter.connect).toHaveBeenCalled();
+    expect(adapter.connect).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the address across a client-side navigation", async () => {
-    window.freighter = freighterReturning(ADDRESS);
+    const adapter = makeAdapter();
+    mockedGetAvailable.mockReturnValue([adapter]);
+    mockedGetAdapter.mockReturnValue(adapter);
+
     const { rerender } = render(
       <WalletProvider>
         <p>proposal list</p>
@@ -77,12 +112,16 @@ describe("WalletProvider", () => {
 
     expect(screen.getByTestId("address")).toHaveTextContent(ADDRESS);
     // Still one prompt for one connection: navigating is not a reconnect.
-    expect(window.freighter!.connect).toHaveBeenCalledTimes(1);
+    expect(adapter.connect).toHaveBeenCalledTimes(1);
   });
 
   it("clears the address on disconnect", async () => {
-    window.freighter = freighterReturning(ADDRESS);
+    const adapter = makeAdapter();
+    mockedGetAvailable.mockReturnValue([adapter]);
+    mockedGetAdapter.mockReturnValue(adapter);
+
     renderProvider();
+
     await act(async () => {
       fireEvent.click(screen.getByText("connect"));
     });
@@ -96,6 +135,8 @@ describe("WalletProvider", () => {
   });
 
   it("reports a missing extension instead of failing silently", async () => {
+    mockedGetAvailable.mockReturnValue([]);
+
     renderProvider();
 
     await act(async () => {
@@ -107,7 +148,12 @@ describe("WalletProvider", () => {
   });
 
   it("reports a rejected connection and stays disconnected", async () => {
-    window.freighter = { connect: jest.fn().mockRejectedValue(new Error("User rejected")) };
+    const adapter = makeAdapter({
+      connect: jest.fn().mockRejectedValue(new Error("User rejected")),
+    });
+    mockedGetAvailable.mockReturnValue([adapter]);
+    mockedGetAdapter.mockReturnValue(adapter);
+
     renderProvider();
 
     await act(async () => {
@@ -123,8 +169,11 @@ describe("WalletProvider", () => {
     const connect = jest
       .fn()
       .mockRejectedValueOnce(new Error("User rejected"))
-      .mockResolvedValueOnce({ publicKey: ADDRESS });
-    window.freighter = { connect };
+      .mockResolvedValueOnce(ADDRESS);
+    const adapter = makeAdapter({ connect });
+    mockedGetAvailable.mockReturnValue([adapter]);
+    mockedGetAdapter.mockReturnValue(adapter);
+
     renderProvider();
 
     await act(async () => {

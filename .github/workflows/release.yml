@@ -39,6 +39,10 @@ jobs:
         with:
           fetch-depth: 0
       - id: validate
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ github.event.inputs.tag }}"
@@ -48,7 +52,7 @@ jobs:
               exit 1
             fi
           else
-            TAG="${GITHUB_REF_NAME}"
+            TAG="$REF_NAME"
           fi
 
           # Validate tag format (vX.Y.Z)
@@ -75,7 +79,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: contracts
           key: cargo-${{ hashFiles('contracts/Cargo.lock') }}
@@ -134,7 +138,7 @@ jobs:
           mkdir -p sbom .sbom-input/contracts
           cp contracts/Cargo.lock .sbom-input/contracts/Cargo.lock
       - name: Generate contract SBOM
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           path: .sbom-input/contracts
           format: cyclonedx-json
@@ -169,10 +173,12 @@ jobs:
         with:
           node-version: 20
       - name: Verify tag matches package.json
+        env:
+          EXPECTED_VERSION: ${{ needs.validate-tag.outputs.version }}
         run: |
           version=$(node -p "require('./sdk/package.json').version")
-          if [ "${{ needs.validate-tag.outputs.version }}" != "$version" ]; then
-            echo "Tag version ${{ needs.validate-tag.outputs.version }} does not match sdk/package.json ($version)" >&2
+          if [ "$EXPECTED_VERSION" != "$version" ]; then
+            echo "Tag version $EXPECTED_VERSION does not match sdk/package.json ($version)" >&2
             exit 1
           fi
       - name: Build SDK
@@ -195,7 +201,7 @@ jobs:
           mkdir -p sbom .sbom-input/sdk
           cp sdk/package.json sdk/package-lock.json .sbom-input/sdk/
       - name: Generate SDK SBOM
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           path: .sbom-input/sdk
           format: cyclonedx-json
@@ -247,8 +253,11 @@ jobs:
           fetch-depth: 0
           ref: ${{ (github.event_name == 'workflow_dispatch' && needs.validate-tag.outputs.tag) || '' }}
       - id: notes
+        env:
+          TAG_INPUT: ${{ needs.validate-tag.outputs.tag }}
+          EXPECTED_VERSION: ${{ needs.validate-tag.outputs.version }}
         run: |
-          TAG="${{ needs.validate-tag.outputs.tag }}"
+          TAG="$TAG_INPUT"
           PREV_TAG=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || echo "")
           
           if [ -z "$PREV_TAG" ]; then
@@ -274,7 +283,7 @@ jobs:
           echo "## Artifacts" >> notes.md
           echo "- Contract WASM: \`quorum_token.wasm\`, \`quorum_governance.wasm\`" >> notes.md
           echo "- Contract specs: \`quorum-token.spec.json\`, \`quorum-governance.spec.json\`" >> notes.md
-          echo "- SDK: \`@quorum/sdk@${{ needs.validate-tag.outputs.version }}\`" >> notes.md
+          echo "- SDK: \`@quorum/sdk@${EXPECTED_VERSION}\`" >> notes.md
           echo "- SBOMs: \`quorum-contracts.cdx.json\`, \`quorum-sdk.cdx.json\` (CycloneDX)" >> notes.md
           
           # Read and output
@@ -334,6 +343,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.validate-tag.outputs.tag }}
           NOTES: ${{ needs.generate-release-notes.outputs.notes }}
+          REPO: ${{ github.repository }}
         run: |
           gh release create "$TAG" \
             --title "$TAG" \
@@ -343,7 +353,7 @@ jobs:
             artifacts/specs/*.json \
             artifacts/sbom/contracts/*.json \
             artifacts/sbom/sdk/*.json \
-            --repo ${{ github.repository }}
+            --repo "$REPO"
 
   publish-sdk:
     name: Publish SDK to npm
@@ -367,10 +377,13 @@ jobs:
           name: sdk-dist
           path: sdk/dist
       - name: Verify the release tag matches package.json
+        env:
+          EXPECTED_VERSION: ${{ needs.validate-tag.outputs.version }}
+          EXPECTED_TAG: ${{ needs.validate-tag.outputs.tag }}
         run: |
           version=$(node -p "require('./package.json').version")
-          if [ "${{ needs.validate-tag.outputs.version }}" != "$version" ]; then
-            echo "Tag ${{ needs.validate-tag.outputs.tag }} does not match sdk/package.json ($version)" >&2
+          if [ "$EXPECTED_VERSION" != "$version" ]; then
+            echo "Tag $EXPECTED_TAG does not match sdk/package.json ($version)" >&2
             exit 1
           fi
       - name: Check the version is publishable

@@ -1,0 +1,346 @@
+{
+  "voter": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+  "events": [
+    {
+      "topic": "delegated",
+      "topic_xdr": "AAAADwAAAAlkZWxlZ2F0ZWQAAAA=",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAAlkZWxlZ2F0ZWUAAAAAAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9wAAAA8AAAAJZGVsZWdhdG9yAAAAAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8Bfc=",
+      "expected": {
+        "type": "delegated",
+        "delegator": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "delegatee": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "contract_initialized",
+      "topic_xdr": "AAAADwAAABRjb250cmFjdF9pbml0aWFsaXplZA==",
+      "value_xdr": "AAAAEQAAAAEAAAAIAAAADwAAAAVhZG1pbgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAABZleGVjdXRpb25fZ3JhY2VfcGVyaW9kAAAAAAADAAACvAAAAA8AAAAIZ3VhcmRpYW4AAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9wAAAA8AAAAScHJvcG9zYWxfdGhyZXNob2xkAAAAAAAKAAAAAAAAAAAAAAAAAAAACgAAAA8AAAAKcXVvcnVtX2JwcwAAAAAAAwAAAfQAAAAPAAAAD3RpbWVsb2NrX3BlcmlvZAAAAAADAAAAMgAAAA8AAAAFdG9rZW4AAAAAAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9wAAAA8AAAANdm90aW5nX3BlcmlvZAAAAAAAAAMAAABk",
+      "expected": {
+        "type": "contract_initialized",
+        "admin": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "guardian": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "token": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "quorum_bps": 500,
+        "voting_period": 100,
+        "timelock_period": 50,
+        "execution_grace_period": 700,
+        "proposal_threshold": 10
+      }
+    },
+    {
+      "topic": "contract_paused",
+      "topic_xdr": "AAAADwAAAA9jb250cmFjdF9wYXVzZWQA",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAAZjYWxsZXIAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "contract_paused",
+        "caller": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "contract_unpaused",
+      "topic_xdr": "AAAADwAAABFjb250cmFjdF91bnBhdXNlZAAAAA==",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAAZjYWxsZXIAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "contract_unpaused",
+        "caller": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "proposal_created",
+      "topic_xdr": "AAAADwAAABBwcm9wb3NhbF9jcmVhdGVk",
+      "value_xdr": "AAAAEQAAAAEAAAAGAAAADwAAAAplbmRfbGVkZ2VyAAAAAAADAAAH0AAAAA8AAAACaWQAAAAAAAUAAAAAAAAABwAAAA8AAAAIcHJvcG9zZXIAAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9wAAAA8AAAAPcXVvcnVtX3JlcXVpcmVkAAAAAAoAAAAAAAAAAAAAAAAAAAAyAAAADwAAAAxzdGFydF9sZWRnZXIAAAADAAAD6AAAAA8AAAAFdGl0bGUAAAAAAAAOAAAADFJhaXNlIHF1b3J1bQ==",
+      "expected": {
+        "type": "proposal_created",
+        "id": 7,
+        "proposer": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "title": "Raise quorum",
+        "start_ledger": 1000,
+        "end_ledger": 2000,
+        "quorum_required": 50
+      }
+    },
+    {
+      "topic": "vote_cast",
+      "topic_xdr": "AAAADwAAAAl2b3RlX2Nhc3QAAAA=",
+      "value_xdr": "AAAAEQAAAAEAAAAEAAAADwAAAAtwcm9wb3NhbF9pZAAAAAAFAAAAAAAAAAcAAAAPAAAAB3N1cHBvcnQAAAAAAwAAAAEAAAAPAAAABXZvdGVyAAAAAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8BfcAAAAPAAAADHZvdGluZ19wb3dlcgAAAAoAAAAAAAAAAAAAAAAAAAB4",
+      "expected": {
+        "type": "vote_cast",
+        "proposal_id": 7,
+        "voter": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "support": 1,
+        "voting_power": 120
+      }
+    },
+    {
+      "topic": "proposal_finalized",
+      "topic_xdr": "AAAADwAAABJwcm9wb3NhbF9maW5hbGl6ZWQAAA==",
+      "value_xdr": "AAAAEQAAAAEAAAAFAAAADwAAAA1hYnN0YWluX3ZvdGVzAAAAAAAACgAAAAAAAAAAAAAAAAAAAAUAAAAPAAAADWFnYWluc3Rfdm90ZXMAAAAAAAAKAAAAAAAAAAAAAAAAAAAAFAAAAA8AAAAJZm9yX3ZvdGVzAAAAAAAACgAAAAAAAAAAAAAAAAAAAGQAAAAPAAAAAmlkAAAAAAAFAAAAAAAAAAcAAAAPAAAABnN0YXR1cwAAAAAAEAAAAAEAAAABAAAADwAAAAZRdWV1ZWQAAA==",
+      "expected": {
+        "type": "proposal_finalized",
+        "id": 7,
+        "status": "Queued",
+        "for_votes": 100,
+        "against_votes": 20,
+        "abstain_votes": 5
+      }
+    },
+    {
+      "topic": "proposal_queued",
+      "topic_xdr": "AAAADwAAAA9wcm9wb3NhbF9xdWV1ZWQA",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAAJpZAAAAAAABQAAAAAAAAAHAAAADwAAAAxxdWV1ZV9sZWRnZXIAAAADAAAPoA==",
+      "expected": {
+        "type": "proposal_queued",
+        "id": 7,
+        "queue_ledger": 4000
+      }
+    },
+    {
+      "topic": "proposal_executed",
+      "topic_xdr": "AAAADwAAABFwcm9wb3NhbF9leGVjdXRlZAAAAA==",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAAJpZAAAAAAABQAAAAAAAAAH",
+      "expected": {
+        "type": "proposal_executed",
+        "id": 7
+      }
+    },
+    {
+      "topic": "proposal_cancelled",
+      "topic_xdr": "AAAADwAAABJwcm9wb3NhbF9jYW5jZWxsZWQAAA==",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAAZjYWxsZXIAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAAAJpZAAAAAAABQAAAAAAAAAH",
+      "expected": {
+        "type": "proposal_cancelled",
+        "id": 7,
+        "caller": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "proposal_expired",
+      "topic_xdr": "AAAADwAAABBwcm9wb3NhbF9leHBpcmVk",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAAJpZAAAAAAABQAAAAAAAAAH",
+      "expected": {
+        "type": "proposal_expired",
+        "id": 7
+      }
+    },
+    {
+      "topic": "transfer",
+      "topic_xdr": "AAAADwAAAAh0cmFuc2Zlcg==",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAAKAAAADwAAAARmcm9tAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8BfcAAAAPAAAAAnRvAAAAAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9w==",
+      "expected": {
+        "type": "transfer",
+        "from": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "to": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 10
+      }
+    },
+    {
+      "topic": "mint",
+      "topic_xdr": "AAAADwAAAARtaW50",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAAKAAAADwAAAAJ0bwAAAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8BfcAAAAPAAAADHRvdGFsX3N1cHBseQAAAAoAAAAAAAAAAAAAAAAAAAPo",
+      "expected": {
+        "type": "mint",
+        "to": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 10,
+        "total_supply": 1000
+      }
+    },
+    {
+      "topic": "burn",
+      "topic_xdr": "AAAADwAAAARidXJu",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAAKAAAADwAAAARmcm9tAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8BfcAAAAPAAAADHRvdGFsX3N1cHBseQAAAAoAAAAAAAAAAAAAAAAAAAPe",
+      "expected": {
+        "type": "burn",
+        "from": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 10,
+        "total_supply": 990
+      }
+    },
+    {
+      "topic": "approve",
+      "topic_xdr": "AAAADwAAAAdhcHByb3ZlAA==",
+      "value_xdr": "AAAAEQAAAAEAAAAEAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAAKAAAADwAAABFleHBpcmF0aW9uX2xlZGdlcgAAAAAAAAMAABOIAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAAAdzcGVuZGVyAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "approve",
+        "owner": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "spender": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 10,
+        "expiration_ledger": 5000
+      }
+    },
+    {
+      "topic": "admin_transferred",
+      "topic_xdr": "AAAADwAAABFhZG1pbl90cmFuc2ZlcnJlZAAAAA==",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAAluZXdfYWRtaW4AAAAAAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9wAAAA8AAAAOcHJldmlvdXNfYWRtaW4AAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "admin_transferred",
+        "previous_admin": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "new_admin": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "admin_transfer_proposed",
+      "topic_xdr": "AAAADwAAABdhZG1pbl90cmFuc2Zlcl9wcm9wb3NlZAA=",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAA1jdXJyZW50X2FkbWluAAAAAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8BfcAAAAPAAAADnByb3Bvc2VkX2FkbWluAAAAAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9w==",
+      "expected": {
+        "type": "admin_transfer_proposed",
+        "current_admin": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "proposed_admin": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "admin_transfer_cancelled",
+      "topic_xdr": "AAAADwAAABhhZG1pbl90cmFuc2Zlcl9jYW5jZWxsZWQ=",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAAVhZG1pbgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "admin_transfer_cancelled",
+        "admin": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "proposal_vetoed",
+      "topic_xdr": "AAAADwAAAA9wcm9wb3NhbF92ZXRvZWQA",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAhndWFyZGlhbgAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAAAJpZAAAAAAABQAAAAAAAAAHAAAADwAAAAZyZWFzb24AAAAAAA4AAAAQSW52YWxpZCBwcm9wb3NhbA==",
+      "expected": {
+        "type": "proposal_vetoed",
+        "id": 7,
+        "guardian": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "reason": "Invalid proposal"
+      }
+    },
+    {
+      "topic": "proposal_action_set",
+      "topic_xdr": "AAAADwAAABNwcm9wb3NhbF9hY3Rpb25fc2V0AA==",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAhmdW5jdGlvbgAAAA4AAAAHZXhlY3V0ZQAAAAAPAAAAAmlkAAAAAAAFAAAAAAAAAAcAAAAPAAAABnRhcmdldAAAAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8Bfc=",
+      "expected": {
+        "type": "proposal_action_set",
+        "id": 7,
+        "target": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "function": "execute"
+      }
+    },
+    {
+      "topic": "action_executed",
+      "topic_xdr": "AAAADwAAAA9hY3Rpb25fZXhlY3V0ZWQA",
+      "value_xdr": "AAAAEQAAAAEAAAAEAAAADwAAAAhmdW5jdGlvbgAAAA4AAAAHZXhlY3V0ZQAAAAAPAAAAAmlkAAAAAAAFAAAAAAAAAAcAAAAPAAAABWluZGV4AAAAAAAAAwAAAAEAAAAPAAAABnRhcmdldAAAAAAAEgAAAAAAAAAAYvwdC9CRsrYcDdZWNGsqaNfTR8bywsjubQRHAlb8Bfc=",
+      "expected": {
+        "type": "action_executed",
+        "id": 7,
+        "index": 1,
+        "target": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "function": "execute"
+      }
+    },
+    {
+      "topic": "guardian_changed",
+      "topic_xdr": "AAAADwAAABBndWFyZGlhbl9jaGFuZ2Vk",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAAxuZXdfZ3VhcmRpYW4AAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9wAAAA8AAAARcHJldmlvdXNfZ3VhcmRpYW4AAAAAAAASAAAAAAAAAABi/B0L0JGythwN1lY0aypo19NHxvLCyO5tBEcCVvwF9w==",
+      "expected": {
+        "type": "guardian_changed",
+        "previous_guardian": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "new_guardian": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H"
+      }
+    },
+    {
+      "topic": "deposit_refunded",
+      "topic_xdr": "AAAADwAAABBkZXBvc2l0X3JlZnVuZGVk",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAABkAAAADwAAAAJpZAAAAAAABQAAAAAAAAAHAAAADwAAAAhwcm9wb3NlcgAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "deposit_refunded",
+        "id": 7,
+        "proposer": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 100
+      }
+    },
+    {
+      "topic": "deposit_forfeited",
+      "topic_xdr": "AAAADwAAABFkZXBvc2l0X2ZvcmZlaXRlZAAAAA==",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAAyAAAADwAAAAJpZAAAAAAABQAAAAAAAAAH",
+      "expected": {
+        "type": "deposit_forfeited",
+        "id": 7,
+        "amount": 50
+      }
+    },
+    {
+      "topic": "target_allowlist_updated",
+      "topic_xdr": "AAAADwAAABh0YXJnZXRfYWxsb3dsaXN0X3VwZGF0ZWQ=",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAVhZG1pbgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAAAdhbGxvd2VkAAAAAAAAAAABAAAADwAAAAZ0YXJnZXQAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "target_allowlist_updated",
+        "admin": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "target": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "allowed": true
+      }
+    },
+    {
+      "topic": "proposal_deposit_updated",
+      "topic_xdr": "AAAADwAAABhwcm9wb3NhbF9kZXBvc2l0X3VwZGF0ZWQ=",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAH0",
+      "expected": {
+        "type": "proposal_deposit_updated",
+        "amount": 500
+      }
+    },
+    {
+      "topic": "proposer_cooldown_updated",
+      "topic_xdr": "AAAADwAAABlwcm9wb3Nlcl9jb29sZG93bl91cGRhdGVkAAAA",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAAdsZWRnZXJzAAAAAAMAAAPo",
+      "expected": {
+        "type": "proposer_cooldown_updated",
+        "ledgers": 1000
+      }
+    },
+    {
+      "topic": "upgraded",
+      "topic_xdr": "AAAADwAAAAh1cGdyYWRlZA==",
+      "value_xdr": "AAAAEQAAAAEAAAABAAAADwAAAA1uZXdfd2FzbV9oYXNoAAAAAAAADgAAAEBhYWJiY2NkZGVlZmYwMDExMjIzMzQ0NTU2Njc3ODg5OWFhYmJjY2RkZWVmZjAwMTEyMjMzNDQ1NTY2Nzc4ODk5",
+      "expected": {
+        "type": "upgraded",
+        "new_wasm_hash": "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"
+      }
+    },
+    {
+      "topic": "stake",
+      "topic_xdr": "AAAADwAAAAVzdGFrZQAAAA==",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAPoAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAAA11bmxvY2tfbGVkZ2VyAAAAAAAAAwAAE4g=",
+      "expected": {
+        "type": "stake",
+        "owner": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 1000,
+        "unlock_ledger": 5000
+      }
+    },
+    {
+      "topic": "stake_increased",
+      "topic_xdr": "AAAADwAAAA9zdGFrZV9pbmNyZWFzZWQA",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAXcAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAAA11bmxvY2tfbGVkZ2VyAAAAAAAAAwAAE4g=",
+      "expected": {
+        "type": "stake_increased",
+        "owner": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 1500,
+        "unlock_ledger": 5000
+      }
+    },
+    {
+      "topic": "stake_extended",
+      "topic_xdr": "AAAADwAAAA5zdGFrZV9leHRlbmRlZAAA",
+      "value_xdr": "AAAAEQAAAAEAAAADAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAPoAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3AAAADwAAAA11bmxvY2tfbGVkZ2VyAAAAAAAAAwAAF3A=",
+      "expected": {
+        "type": "stake_extended",
+        "owner": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 1000,
+        "unlock_ledger": 6000
+      }
+    },
+    {
+      "topic": "unstake",
+      "topic_xdr": "AAAADwAAAAd1bnN0YWtlAA==",
+      "value_xdr": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAAAAPoAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAGL8HQvQkbK2HA3WVjRrKmjX00fG8sLI7m0ERwJW/AX3",
+      "expected": {
+        "type": "unstake",
+        "owner": "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+        "amount": 1000
+      }
+    }
+  ]
+}

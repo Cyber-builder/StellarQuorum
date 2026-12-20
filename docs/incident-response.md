@@ -118,6 +118,8 @@ it.
 
 ### Emergency Pause (Via Proposal)
 
+> See also [ADR 002: Pause Semantics](./adr/002-pause-semantics.md) for what `pause()` blocks, what remains available, and deadline behavior.
+
 **If an emergency pause function exists in the contract (e.g., after issue #53 lands):**
 
 **When to use:**

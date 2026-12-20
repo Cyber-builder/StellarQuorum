@@ -69,6 +69,29 @@
     "xdr": "AAAACgAAAAAAAAAAAAAAAAAB4kA=",
     "expected": "123456"
   },
+  "tokenContractId": "CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526",
+  "token": {
+    "balance": {
+      "xdr": "AAAACgAAAAAAAAAAAAAA6NSlEAA=",
+      "expected": "1000000000000"
+    },
+    "pastBalance": {
+      "xdr": "AAAACgAAAAAAAAAAAAAA6NSlEAA=",
+      "expected": "1000000000000"
+    },
+    "totalSupply": {
+      "xdr": "AAAACgAAAAAAAAAAAAAA6NSlEAA=",
+      "expected": "1000000000000"
+    },
+    "pastTotalSupply": {
+      "xdr": "AAAACgAAAAAAAAAAAAAAC6Q7dAA=",
+      "expected": "50000000000"
+    },
+    "decimals": {
+      "xdr": "AAAAAwAAAAc=",
+      "expected": 7
+    }
+  },
   "stats": {
     "xdr": "AAAAEQAAAAEAAAAIAAAADwAAAA90b3RhbF9wcm9wb3NhbHMAAAAABQAAAAAAAAAKAAAADwAAABBhY3RpdmVfcHJvcG9zYWxzAAAABQAAAAAAAAACAAAADwAAABBxdWV1ZWRfcHJvcG9zYWxzAAAABQAAAAAAAAABAAAADwAAABJleGVjdXRlZF9wcm9wb3NhbHMAAAAAAAUAAAAAAAAAAwAAAA8AAAAQZmFpbGVkX3Byb3Bvc2FscwAAAAUAAAAAAAAAAQAAAA8AAAATY2FuY2VsbGVkX3Byb3Bvc2FscwAAAAAFAAAAAAAAAAEAAAAPAAAAEWV4cGlyZWRfcHJvcG9zYWxzAAAAAAAABQAAAAAAAAABAAAADwAAABB2ZXRvZWRfcHJvcG9zYWxzAAAABQAAAAAAAAAB",
     "expected": {

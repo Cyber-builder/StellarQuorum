@@ -12,6 +12,7 @@ from quorum_sdk import GovernanceStats, QuorumClient, QuorumClientConfig, Simula
 FIXTURE_PATH = Path(__file__).resolve().parents[2] / "test/fixtures/governance-reads.json"
 FIXTURE = json.loads(FIXTURE_PATH.read_text())
 NETWORK = "Test SDF Network ; September 2015"
+TOKEN_ID = FIXTURE["tokenContractId"]
 
 
 @pytest.fixture
@@ -46,6 +47,50 @@ def rpc():
     thread.start()
     config = QuorumClientConfig(
         f"http://127.0.0.1:{server.server_port}", NETWORK, FIXTURE["contractId"]
+    )
+    with QuorumClient(config) as client:
+        yield client, state
+    server.shutdown()
+    server.server_close()
+    thread.join()
+
+
+@pytest.fixture
+def rpc_with_token():
+    """Like rpc, but the client is configured with an explicit token_contract_id."""
+    state = {"calls": [], "reply": None}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            envelope = TransactionEnvelope.from_xdr(request["params"]["transaction"], NETWORK)
+            invoke = envelope.transaction.operations[0].host_function.invoke_contract
+            contract = Address.from_xdr_sc_address(invoke.contract_address).address
+            method = invoke.function_name.sc_symbol.decode()
+            args = [scval.to_native(arg) for arg in invoke.args]
+            state["calls"].append((contract, method, args, envelope))
+            reply = state["reply"]
+            payload_body = reply(contract, method, args) if reply else {
+                "results": [{"xdr": FIXTURE["proposal"]["xdr"]}]
+            }
+            payload = {"latestLedger": 1000, **payload_body}
+            body = json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": payload}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    config = QuorumClientConfig(
+        f"http://127.0.0.1:{server.server_port}", NETWORK,
+        FIXTURE["contractId"],
+        token_contract_id=TOKEN_ID,
     )
     with QuorumClient(config) as client:
         yield client, state
@@ -254,3 +299,190 @@ def test_vote_builder_rejects_invalid_support(rpc):
     client, _ = rpc
     with pytest.raises(ValueError, match="support"):
         client.build_vote(FIXTURE["voter"], 7, 3)
+
+
+# ─── Token reads (issue #618) ────────────────────────────────────────────────
+
+def tok_result(key: str) -> dict:
+    return {"results": [{"xdr": FIXTURE["token"][key]["xdr"]}]}
+
+
+def test_balance_reads_token_contract_with_address_arg(rpc_with_token):
+    client, state = rpc_with_token
+    state["reply"] = lambda contract, method, args: tok_result("balance")
+    expected = int(FIXTURE["token"]["balance"]["expected"])
+    assert client.balance(FIXTURE["voter"]) == expected
+    contract, method, args, _ = state["calls"][0]
+    assert contract == TOKEN_ID
+    assert method == "balance"
+    assert args[0].address == FIXTURE["voter"]
+
+
+def test_get_past_balance_passes_address_and_ledger(rpc_with_token):
+    client, state = rpc_with_token
+    state["reply"] = lambda contract, method, args: tok_result("pastBalance")
+    expected = int(FIXTURE["token"]["pastBalance"]["expected"])
+    assert client.get_past_balance(FIXTURE["voter"], 999) == expected
+    contract, method, args, _ = state["calls"][0]
+    assert contract == TOKEN_ID
+    assert method == "get_past_balance"
+    assert args[0].address == FIXTURE["voter"]
+    assert args[1] == 999
+
+
+def test_get_past_balance_rejects_invalid_ledger(rpc_with_token):
+    client, _ = rpc_with_token
+    for bad in (-1, 2**32, True, 1.5):
+        with pytest.raises((ValueError, TypeError)):
+            client.get_past_balance(FIXTURE["voter"], bad)  # type: ignore[arg-type]
+
+
+def test_total_supply_reads_token_contract(rpc_with_token):
+    client, state = rpc_with_token
+    state["reply"] = lambda contract, method, args: tok_result("totalSupply")
+    expected = int(FIXTURE["token"]["totalSupply"]["expected"])
+    assert client.total_supply() == expected
+    contract, method, args, _ = state["calls"][0]
+    assert contract == TOKEN_ID
+    assert method == "total_supply"
+    assert args == []
+
+
+def test_get_past_total_supply_passes_ledger(rpc_with_token):
+    client, state = rpc_with_token
+    state["reply"] = lambda contract, method, args: tok_result("pastTotalSupply")
+    expected = int(FIXTURE["token"]["pastTotalSupply"]["expected"])
+    assert client.get_past_total_supply(500) == expected
+    contract, method, args, _ = state["calls"][0]
+    assert contract == TOKEN_ID
+    assert method == "get_past_total_supply"
+    assert args[0] == 500
+
+
+def test_get_past_total_supply_rejects_invalid_ledger(rpc_with_token):
+    client, _ = rpc_with_token
+    for bad in (-1, 2**32, True):
+        with pytest.raises(ValueError):
+            client.get_past_total_supply(bad)  # type: ignore[arg-type]
+
+
+def test_decimals_reads_token_contract(rpc_with_token):
+    client, state = rpc_with_token
+    state["reply"] = lambda contract, method, args: tok_result("decimals")
+    assert client.decimals() == FIXTURE["token"]["decimals"]["expected"]
+    contract, method, args, _ = state["calls"][0]
+    assert contract == TOKEN_ID
+    assert method == "decimals"
+    assert args == []
+
+
+def test_token_id_resolved_from_governance_config_when_not_configured(rpc):
+    """When token_contract_id is absent the client fetches it from get_config()."""
+    client, state = rpc
+
+    call_log: list[str] = []
+
+    def reply(method: str, args: list) -> dict:
+        call_log.append(method)
+        if method == "get_config":
+            return {"results": [{"xdr": FIXTURE["config"]["xdr"]}]}
+        # token method — return a balance value
+        return tok_result("balance")
+
+    state["reply"] = reply
+    # The rpc fixture uses governance_contract_id only; the token id happens to
+    # be the same contract in the fixture, so the mock server accepts the call.
+    expected = int(FIXTURE["token"]["balance"]["expected"])
+    assert client.balance(FIXTURE["voter"]) == expected
+    assert "get_config" in call_log
+
+
+def test_token_id_resolved_only_once(rpc_with_token):
+    """The token contract id must not trigger a get_config() call when pre-configured."""
+    client, state = rpc_with_token
+    config_calls: list[int] = []
+
+    def reply(contract: str, method: str, args: list) -> dict:
+        if method == "get_config":
+            config_calls.append(1)
+        return tok_result("balance")
+
+    state["reply"] = reply
+    client.balance(FIXTURE["voter"])
+    client.balance(FIXTURE["voter"])
+    assert config_calls == [], "get_config must not be called when token_contract_id is set"
+
+
+# ─── Retry behaviour (issue #619) ────────────────────────────────────────────
+
+def test_transient_429_is_retried_then_succeeds(monkeypatch):
+    """A 429 response on the first attempt must not propagate; the second succeeds."""
+    calls = []
+
+    def fake_simulate(tx):
+        calls.append(len(calls))
+        if len(calls) == 1:
+            raise ConnectionError("HTTP 429 Too Many Requests")
+        # Minimal successful simulate_transaction stub.
+        from types import SimpleNamespace
+        return SimpleNamespace(
+            error=None,
+            results=[SimpleNamespace(xdr=FIXTURE["config"]["xdr"])],
+        )
+
+    config = QuorumClientConfig(
+        "http://127.0.0.1:1",
+        NETWORK,
+        FIXTURE["contractId"],
+        read_retry_attempts=1,
+    )
+    client = QuorumClient.__new__(QuorumClient)
+    client.config = config
+
+    import stellar_sdk
+    server_stub = stellar_sdk.SorobanServer.__new__(stellar_sdk.SorobanServer)
+    server_stub.simulate_transaction = fake_simulate
+    server_stub.close = lambda: None
+    client._server = server_stub
+
+    import quorum_sdk.client as client_module
+    monkeypatch.setattr(client_module.time, "sleep", lambda _: None)
+
+    result = client.get_config()
+
+    assert len(calls) == 2
+    assert result is not None
+
+
+def test_contract_error_is_not_retried(monkeypatch):
+    """A contract error (non-transient) must be raised immediately without retry."""
+    calls = []
+
+    def fake_simulate(tx):
+        calls.append(1)
+        from types import SimpleNamespace
+        return SimpleNamespace(
+            error="HostError: Error(Contract, #2)",
+            results=None,
+        )
+
+    config = QuorumClientConfig(
+        "http://127.0.0.1:1",
+        NETWORK,
+        FIXTURE["contractId"],
+        read_retry_attempts=2,
+    )
+    client = QuorumClient.__new__(QuorumClient)
+    client.config = config
+
+    import stellar_sdk
+    server_stub = stellar_sdk.SorobanServer.__new__(stellar_sdk.SorobanServer)
+    server_stub.simulate_transaction = fake_simulate
+    server_stub.close = lambda: None
+    client._server = server_stub
+
+    with pytest.raises(SimulationError) as exc_info:
+        client.get_config()
+
+    assert len(calls) == 1, "contract error must not trigger a retry"
+    assert exc_info.value.code == 2
